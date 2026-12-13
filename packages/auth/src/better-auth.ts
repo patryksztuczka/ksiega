@@ -1,5 +1,4 @@
 import { BetterAuth } from "@alchemy.run/better-auth";
-import { expo } from "@better-auth/expo";
 import { mcp } from "@better-auth/mcp";
 import { confirmEmail, Mailer, resetPassword } from "@ksiega/core/mail";
 import type { MailerApi } from "@ksiega/core/mail";
@@ -41,15 +40,11 @@ const VERIFICATION_LINK_SECONDS = 24 * 60 * 60;
 
 const RESET_LINK_SECONDS = 60 * 60;
 
-const MOBILE_APP_ORIGINS = ["ksiega://", "ksiega-dev://", "ksiega-preview://"];
-
-const trustedOriginsFrom = (value: string) => [
-  ...MOBILE_APP_ORIGINS,
-  ...value
+const trustedOriginsFrom = (value: string) =>
+  value
     .split(",")
     .map((origin) => origin.trim())
-    .filter((origin) => origin !== ""),
-];
+    .filter((origin) => origin !== "");
 
 const MCP_PATH = "/api/mcp";
 
@@ -116,7 +111,7 @@ const makeAuth = Effect.fnUntraced(function* (secretOption: AuthSecretOption) {
     baseURL: Option.getOrUndefined(baseURL),
     trustedOrigins: trustedOriginsFrom(trustedOrigins),
     disabledPaths: ["/token"],
-    plugins: [expo(), ...Option.match(mcpResource, { onNone: () => [], onSome: mcpPlugins })],
+    plugins: Option.match(mcpResource, { onNone: () => [], onSome: mcpPlugins }),
     user: { modelName: "users" },
     session: { modelName: "sessions" },
     account: { modelName: "accounts" },
