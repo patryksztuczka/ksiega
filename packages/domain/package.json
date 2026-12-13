@@ -1,12 +1,12 @@
 {
-  "name": "@boberstack/domain",
+  "name": "@ksiega/domain",
   "private": true,
   "type": "module",
   "exports": {
     "./*": "./src/*.ts"
   },
   "dependencies": {
-    "@boberstack/capability": "workspace:*",
+    "@ksiega/capability": "workspace:*",
     "effect": "catalog:"
   }
 }

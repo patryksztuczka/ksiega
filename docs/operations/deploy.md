@@ -37,7 +37,7 @@ pnpm run deploy      # plain `pnpm deploy` is a pnpm built-in
 
 The deploy builds every package, applies `packages/database/migrations/` to `DATABASE_URL` with `cli db migrate` (root ADR 0011), then runs `alchemy deploy` on `apps/infra/alchemy.run.ts`. The stack generates better-auth's signing secret, builds `apps/infra/api.Dockerfile` and starts the container with `restart: unless-stopped`. It passes the container `DATABASE_URL`, the generated `AUTH_SECRET`, and the `AUTH_*`, `MAIL_*`, `GITHUB_*` and `GOOGLE_*` variables that are set. No secret goes in a committed file.
 
-`pnpm --filter @boberstack/infra run destroy` removes the container and the image.
+`pnpm --filter @ksiega/infra run destroy` removes the container and the image.
 
 ### Another cloud
 
@@ -50,20 +50,20 @@ The image runs anywhere containers run. To deploy it to a cloud, replace `Docker
 Once per machine, add the provider to an Alchemy profile:
 
 ```sh
-pnpm --filter @boberstack/infra exec alchemy profile edit --add Cloudflare
+pnpm --filter @ksiega/infra exec alchemy profile edit --add Cloudflare
 ```
 
 In CI, set `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` instead. Set `DATABASE_URL` as for the container.
 
-Alchemy keeps the state of this stack on Cloudflare, in a Worker and its Durable Object that the first deploy creates. `Cloudflare.state({ name: "boberstack" })` in `apps/infra/cloudflare.run.ts` names the Worker `alchemy-state-store-` followed by the project name, so nobody takes it for a stray Worker. Deleting it loses the record of what the stack owns. If that happens, `alchemy deploy cloudflare.run.ts --stage prod --adopt` recreates the store and adopts the resources still there. The api Worker has the fixed name `boberstack`, so the deploy finds it; with Alchemy's default name, a random suffix kept only in the state, it would create a second Worker instead.
+Alchemy keeps the state of this stack on Cloudflare, in a Worker and its Durable Object that the first deploy creates. `Cloudflare.state({ name: "ksiega" })` in `apps/infra/cloudflare.run.ts` names the Worker `alchemy-state-store-` followed by the project name, so nobody takes it for a stray Worker. Deleting it loses the record of what the stack owns. If that happens, `alchemy deploy cloudflare.run.ts --stage prod --adopt` recreates the store and adopts the resources still there. The api Worker has the fixed name `ksiega`, so the deploy finds it; with Alchemy's default name, a random suffix kept only in the state, it would create a second Worker instead.
 
 Then:
 
 ```sh
-pnpm --filter @boberstack/infra run deploy:cloudflare
+pnpm --filter @ksiega/infra run deploy:cloudflare
 ```
 
-`pnpm --filter @boberstack/infra run dev:cloudflare` runs the Worker locally with `alchemy dev`, in place of the Node server `pnpm dev` starts. When a project keeps only the Cloudflare host, `keep-or-cut` makes these the plain `dev`, `deploy` and `destroy` scripts, so `pnpm dev` and `pnpm run deploy` use them.
+`pnpm --filter @ksiega/infra run dev:cloudflare` runs the Worker locally with `alchemy dev`, in place of the Node server `pnpm dev` starts. When a project keeps only the Cloudflare host, `keep-or-cut` makes these the plain `dev`, `deploy` and `destroy` scripts, so `pnpm dev` and `pnpm run deploy` use them.
 
 ## Before a deploy
 

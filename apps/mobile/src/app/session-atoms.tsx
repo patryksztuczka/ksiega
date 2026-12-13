@@ -1,5 +1,5 @@
-import { clientLayer } from "@boberstack/client-runtime/atom-runtime";
 import { RegistryContext, RegistryProvider, useAtomValue } from "@effect/atom-react";
+import { clientLayer } from "@ksiega/client-runtime/atom-runtime";
 import { Atom } from "effect/reactivity";
 import { useContext, useEffect } from "react";
 import type { ReactNode } from "react";

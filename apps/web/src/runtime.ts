@@ -1,11 +1,11 @@
-import { ApiOrigin } from "@boberstack/client-runtime/api-origin";
-import { clientLayer } from "@boberstack/client-runtime/atom-runtime";
-import type { ClientLayer } from "@boberstack/client-runtime/atom-runtime";
+import { ApiOrigin } from "@ksiega/client-runtime/api-origin";
+import { clientLayer } from "@ksiega/client-runtime/atom-runtime";
+import type { ClientLayer } from "@ksiega/client-runtime/atom-runtime";
 import {
   McpClientDirectoryHttpLayer,
   SignInMethodsHttpClientLayer,
-} from "@boberstack/client-runtime/identity";
-import { TodosHttpClientLayer, TodosRpcClientLayer } from "@boberstack/client-runtime/todos";
+} from "@ksiega/client-runtime/identity";
+import { TodosHttpClientLayer, TodosRpcClientLayer } from "@ksiega/client-runtime/todos";
 import { Layer } from "effect";
 import { FetchHttpClient } from "effect/http";
 import { Atom } from "effect/reactivity";

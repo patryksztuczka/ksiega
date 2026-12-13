@@ -1,11 +1,11 @@
-import { AccessTokenUserNotFoundError, Auth } from "@boberstack/auth";
-import { layerSubprocess } from "@boberstack/capability/code-mode";
-import { TodosService } from "@boberstack/core/todos";
-import { User, UserId } from "@boberstack/domain/identity/user";
-import { Todo, TodoId, TodoTitle } from "@boberstack/domain/todos/todo";
-import { TodoNotFoundError } from "@boberstack/domain/todos/todo.errors";
 import { NodeServices } from "@effect/platform-node";
 import { assert, describe, it } from "@effect/vitest";
+import { AccessTokenUserNotFoundError, Auth } from "@ksiega/auth";
+import { layerSubprocess } from "@ksiega/capability/code-mode";
+import { TodosService } from "@ksiega/core/todos";
+import { User, UserId } from "@ksiega/domain/identity/user";
+import { Todo, TodoId, TodoTitle } from "@ksiega/domain/todos/todo";
+import { TodoNotFoundError } from "@ksiega/domain/todos/todo.errors";
 import { DateTime, Effect, Layer, Option, Schema } from "effect";
 import { HttpRouter } from "effect/http";
 

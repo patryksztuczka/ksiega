@@ -1,6 +1,6 @@
-import { removeTodo, updateTodo } from "@boberstack/client-runtime/todos";
-import type { Todo } from "@boberstack/domain/todos/todo";
 import { useAtom } from "@effect/atom-react";
+import { removeTodo, updateTodo } from "@ksiega/client-runtime/todos";
+import type { Todo } from "@ksiega/domain/todos/todo";
 import { Pressable, Text, View } from "react-native";
 
 import { m } from "../../../paraglide/messages.js";

@@ -1,4 +1,4 @@
-import { Button } from "@boberstack/ui/components/button";
+import { Button } from "@ksiega/ui/components/button";
 
 import { m } from "../paraglide/messages.js";
 

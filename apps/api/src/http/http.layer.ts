@@ -1,6 +1,6 @@
-import { HttpAuthenticationLayer } from "@boberstack/auth";
-import { toHttpApiHandlers } from "@boberstack/capability";
-import { Api } from "@boberstack/domain/api";
+import { HttpAuthenticationLayer } from "@ksiega/auth";
+import { toHttpApiHandlers } from "@ksiega/capability";
+import { Api } from "@ksiega/domain/api";
 import { Layer } from "effect";
 import { HttpApiBuilder, HttpApiScalar } from "effect/http-api";
 

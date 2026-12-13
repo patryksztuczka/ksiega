@@ -1,4 +1,4 @@
-import { TodosRpcs } from "@boberstack/domain/todos/todos.contracts";
+import { TodosRpcs } from "@ksiega/domain/todos/todos.contracts";
 import { Effect, Layer } from "effect";
 import { RpcClient, RpcSerialization } from "effect/rpc";
 

@@ -1,4 +1,4 @@
-import { defineContract, toHttpApiGroup, toRpcGroup, toToolkit } from "@boberstack/capability";
+import { defineContract, toHttpApiGroup, toRpcGroup, toToolkit } from "@ksiega/capability";
 import { Schema } from "effect";
 import { OpenApi } from "effect/http-api";
 

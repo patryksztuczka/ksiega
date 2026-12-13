@@ -1,6 +1,6 @@
-import { Auth, SocialSignIn } from "@boberstack/auth";
-import { TodosService } from "@boberstack/core/todos";
 import { assert, describe, it } from "@effect/vitest";
+import { Auth, SocialSignIn } from "@ksiega/auth";
+import { TodosService } from "@ksiega/core/todos";
 import { Cause, Effect, Layer, Logger, Option } from "effect";
 import { HttpRouter, HttpServer } from "effect/http";
 

@@ -1,4 +1,4 @@
-import { TodoTitle } from "@boberstack/domain/todos/todo";
+import { TodoTitle } from "@ksiega/domain/todos/todo";
 import { Schema } from "effect";
 
 export const NewTodoForm = Schema.Struct({

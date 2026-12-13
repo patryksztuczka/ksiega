@@ -1,5 +1,5 @@
 {
-  "name": "@boberstack/capability",
+  "name": "@ksiega/capability",
   "private": true,
   "type": "module",
   "sideEffects": false,

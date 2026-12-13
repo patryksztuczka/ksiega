@@ -1,14 +1,14 @@
-import { clientLayer } from "@boberstack/client-runtime/atom-runtime";
+import { RegistryProvider } from "@effect/atom-react";
+import { clientLayer } from "@ksiega/client-runtime/atom-runtime";
 import {
   McpClientDirectory,
   McpClientProfile,
   SignInMethodsClient,
-} from "@boberstack/client-runtime/identity";
-import type { McpClientDirectoryApi } from "@boberstack/client-runtime/identity";
-import { TodosClient } from "@boberstack/client-runtime/todos";
-import { SignInMethods } from "@boberstack/domain/identity/sign-in-methods";
-import type { SocialProvider } from "@boberstack/domain/identity/sign-in-methods";
-import { RegistryProvider } from "@effect/atom-react";
+} from "@ksiega/client-runtime/identity";
+import type { McpClientDirectoryApi } from "@ksiega/client-runtime/identity";
+import { TodosClient } from "@ksiega/client-runtime/todos";
+import { SignInMethods } from "@ksiega/domain/identity/sign-in-methods";
+import type { SocialProvider } from "@ksiega/domain/identity/sign-in-methods";
 import { render } from "@testing-library/react";
 import { Effect, Layer, Option } from "effect";
 import { Atom } from "effect/reactivity";

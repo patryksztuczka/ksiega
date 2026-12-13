@@ -1,5 +1,5 @@
-import { MailDeliveryError, Mailer } from "@boberstack/core/mail";
-import type { MailMessage } from "@boberstack/core/mail";
+import { MailDeliveryError, Mailer } from "@ksiega/core/mail";
+import type { MailMessage } from "@ksiega/core/mail";
 import { Config, Effect, Layer } from "effect";
 import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http";
 
@@ -50,10 +50,10 @@ const layerConfig = Layer.unwrap(
     const url = yield* Config.URL("MAILPIT_URL");
 
     const fromEmail = yield* Config.String("MAIL_FROM_EMAIL").pipe(
-      Config.withDefault("noreply@boberstack.dev"),
+      Config.withDefault("noreply@ksiega.dev"),
     );
 
-    const fromName = yield* Config.String("MAIL_FROM_NAME").pipe(Config.withDefault("boberstack"));
+    const fromName = yield* Config.String("MAIL_FROM_NAME").pipe(Config.withDefault("ksiega"));
 
     return layer({ url, fromEmail, fromName });
   }),

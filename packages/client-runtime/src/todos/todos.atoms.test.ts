@@ -1,6 +1,6 @@
-import { Todo, TodoId, TodoTitle } from "@boberstack/domain/todos/todo";
-import { TodoNotFoundError } from "@boberstack/domain/todos/todo.errors";
 import { assert, describe, it } from "@effect/vitest";
+import { Todo, TodoId, TodoTitle } from "@ksiega/domain/todos/todo";
+import { TodoNotFoundError } from "@ksiega/domain/todos/todo.errors";
 import { DateTime, Effect, Layer, Ref } from "effect";
 import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
 

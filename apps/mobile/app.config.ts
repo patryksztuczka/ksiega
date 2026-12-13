@@ -10,19 +10,19 @@ interface Variant {
 
 export const VARIANTS: Readonly<Record<AppVariant, Variant>> = {
   development: {
-    name: "boberstack (dev)",
-    identifier: "com.boberstack.app.dev",
-    scheme: "boberstack-dev",
+    name: "ksiega (dev)",
+    identifier: "com.ksiega.app.dev",
+    scheme: "ksiega-dev",
   },
   preview: {
-    name: "boberstack (preview)",
-    identifier: "com.boberstack.app.preview",
-    scheme: "boberstack-preview",
+    name: "ksiega (preview)",
+    identifier: "com.ksiega.app.preview",
+    scheme: "ksiega-preview",
   },
   production: {
-    name: "boberstack",
-    identifier: "com.boberstack.app",
-    scheme: "boberstack",
+    name: "ksiega",
+    identifier: "com.ksiega.app",
+    scheme: "ksiega",
   },
 };
 
@@ -45,7 +45,7 @@ export const appConfig = (variant: AppVariant, apiUrl: string | undefined): Expo
 
   return {
     name,
-    slug: "boberstack",
+    slug: "ksiega",
     scheme,
     version: "0.1.0",
     platforms: ["ios", "android"],

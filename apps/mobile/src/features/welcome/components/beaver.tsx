@@ -1,4 +1,4 @@
-import { BEAVER_SIZE } from "@boberstack/ui/beaver";
+import { BEAVER_SIZE } from "@ksiega/ui/beaver";
 import * as Haptics from "expo-haptics";
 import { Pressable } from "react-native";
 

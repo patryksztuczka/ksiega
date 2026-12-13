@@ -1,5 +1,5 @@
-import { BEAVER_ART, BEAVER_VIEW_BOX } from "@boberstack/ui/beaver";
-import type { BeaverAttributes, BeaverNode } from "@boberstack/ui/beaver";
+import { BEAVER_ART, BEAVER_VIEW_BOX } from "@ksiega/ui/beaver";
+import type { BeaverAttributes, BeaverNode } from "@ksiega/ui/beaver";
 import { createElement, useId } from "react";
 import type { ReactNode, Ref } from "react";
 

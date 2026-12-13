@@ -1,9 +1,9 @@
 {
-  "name": "@boberstack/infra",
+  "name": "@ksiega/infra",
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "pnpm --filter @boberstack/api run dev",
+    "dev": "pnpm --filter @ksiega/api run dev",
     "deploy": "varlock run --path ../.. -- alchemy deploy --stage prod --env-file /dev/null",
     "destroy": "varlock run --path ../.. -- alchemy destroy --stage prod --env-file /dev/null",
     "dev:cloudflare": "varlock run --path ../.. -- alchemy dev cloudflare.run.ts --env-file /dev/null",
@@ -15,9 +15,9 @@
     "@alchemy.run/cloudflare": "catalog:",
     "@alchemy.run/docker": "catalog:",
     "@alchemy.run/sql": "catalog:",
-    "@boberstack/api": "workspace:*",
-    "@boberstack/auth": "workspace:*",
-    "@boberstack/capability": "workspace:*",
+    "@ksiega/api": "workspace:*",
+    "@ksiega/auth": "workspace:*",
+    "@ksiega/capability": "workspace:*",
     "alchemy": "catalog:",
     "effect": "catalog:"
   }

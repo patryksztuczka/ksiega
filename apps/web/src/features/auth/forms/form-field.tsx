@@ -1,5 +1,5 @@
-import { Input } from "@boberstack/ui/components/input";
-import { Label } from "@boberstack/ui/components/label";
+import { Input } from "@ksiega/ui/components/input";
+import { Label } from "@ksiega/ui/components/label";
 import type { ComponentProps } from "react";
 
 export const FormField = ({

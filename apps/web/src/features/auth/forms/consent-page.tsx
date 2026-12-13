@@ -1,6 +1,6 @@
-import { mcpClientProfile } from "@boberstack/client-runtime/identity";
-import { Button } from "@boberstack/ui/components/button";
 import { useAtomRefresh, useAtomValue } from "@effect/atom-react";
+import { mcpClientProfile } from "@ksiega/client-runtime/identity";
+import { Button } from "@ksiega/ui/components/button";
 import { Match } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { CheckIcon } from "lucide-react";

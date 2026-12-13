@@ -1,4 +1,4 @@
-import { onSessionExpired } from "@boberstack/client-runtime/session";
+import { onSessionExpired } from "@ksiega/client-runtime/session";
 import type { AtomRegistry } from "effect/reactivity";
 
 export const watchSessionExpiry = (

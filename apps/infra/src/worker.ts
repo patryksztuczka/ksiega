@@ -1,10 +1,10 @@
 import { CloudflareHyperdrive } from "@alchemy.run/better-auth/CloudflareHyperdrive";
 import * as Cloudflare from "@alchemy.run/cloudflare";
 import * as SQL from "@alchemy.run/sql/Postgres";
-import { ApiHandler, AuthLayer } from "@boberstack/api/app";
-import { Auth } from "@boberstack/auth";
-import { layerWorkerLoader } from "@boberstack/capability/code-mode";
-import type { WorkerLoaderBinding } from "@boberstack/capability/code-mode";
+import { ApiHandler, AuthLayer } from "@ksiega/api/app";
+import { Auth } from "@ksiega/auth";
+import { layerWorkerLoader } from "@ksiega/capability/code-mode";
+import type { WorkerLoaderBinding } from "@ksiega/capability/code-mode";
 import * as Alchemy from "alchemy";
 import * as Http from "alchemy/Http";
 import { Config, Effect, Layer, Redacted } from "effect";
@@ -54,7 +54,7 @@ const WorkerAuthLayer = Layer.unwrap(
 export default class Api extends Cloudflare.Worker<Api>()(
   "Api",
   Effect.map(Config.Port("DEV_API_PORT").pipe(Config.withDefault(1337)), (port) => ({
-    name: "boberstack",
+    name: "ksiega",
     main: import.meta.url,
     compatibility: { flags: ["nodejs_compat"] },
     assets: {

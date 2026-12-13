@@ -1,9 +1,9 @@
-import { ApiOrigin } from "@boberstack/client-runtime/api-origin";
-import { clientLayer } from "@boberstack/client-runtime/atom-runtime";
-import { SignInMethodsHttpClientLayer } from "@boberstack/client-runtime/identity";
-import { createTodo, todos, TodosHttpClientLayer } from "@boberstack/client-runtime/todos";
-import { TodoTitle } from "@boberstack/domain/todos/todo";
 import { assert, describe, it } from "@effect/vitest";
+import { ApiOrigin } from "@ksiega/client-runtime/api-origin";
+import { clientLayer } from "@ksiega/client-runtime/atom-runtime";
+import { SignInMethodsHttpClientLayer } from "@ksiega/client-runtime/identity";
+import { createTodo, todos, TodosHttpClientLayer } from "@ksiega/client-runtime/todos";
+import { TodoTitle } from "@ksiega/domain/todos/todo";
 import { Effect, Layer } from "effect";
 import { HttpClient, HttpClientResponse } from "effect/http";
 import { Atom, AtomRegistry } from "effect/reactivity";

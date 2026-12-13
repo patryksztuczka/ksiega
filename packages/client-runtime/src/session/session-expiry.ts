@@ -14,7 +14,7 @@ export interface SessionExpiryApi {
 }
 
 export class SessionExpiry extends Context.Service<SessionExpiry, SessionExpiryApi>()(
-  "boberstack/client-runtime/session/SessionExpiry",
+  "ksiega/client-runtime/session/SessionExpiry",
 ) {
   static readonly layer = Layer.effect(
     this,
