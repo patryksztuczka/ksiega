@@ -1,0 +1,72 @@
+# Accounting
+
+A sole proprietor's Polish lump-sum revenue register (ewidencja przychodów), tax and ZUS calculations, KSeF 2.0 sales invoice import, and JPK_EWP(4) XML export. Every record belongs to one User, referenced by id.
+
+## Language
+
+**Taxpayer Profile**:
+The sole proprietor's statutory identification and tax regime settings used for lump-sum calculations and JPK_EWP(4) headers. See [Accounting](./accounting.md).
+_Avoid_: Company, account, settings
+
+**Revenue Entry**:
+One line in the statutory revenue register (ewidencja przychodów) recording a single PLN amount under a single Lump-sum Rate for one source document. One invoice spanning multiple rates produces multiple Revenue Entries sharing the same Document Number and KSeF Number. See [Accounting](./accounting.md).
+_Avoid_: Invoice, transaction, record, row
+
+**Lump-sum Rate**:
+One of the nine statutory Polish ryczałt percentage rates permitted by JPK_EWP(4): 17%, 15%, 14%, 12.5%, 12%, 10%, 8.5%, 5.5%, or 3%.
+_Avoid_: Tax bracket, VAT rate, tariff
+
+**Amount**:
+A signed integer value in Polish grosze (1/100 PLN), allowing negative entries for credit notes (korekty) without floating-point rounding drift (Accounting ADR 0001).
+_Avoid_: Price, float, decimal
+
+**Entry Date**:
+The calendar date on which a Revenue Entry is recorded in the register.
+_Avoid_: Created at, booking timestamp
+
+**Revenue Date**:
+The calendar date on which taxable revenue arose, assigning a Revenue Entry to its tax period and tax year.
+_Avoid_: Issue date, payment date
+
+**Document Number**:
+The identifier of the source accounting document, such as an invoice number or internal voucher.
+_Avoid_: Invoice id, reference
+
+**KSeF Number**:
+The official identifier assigned to a structured invoice by Poland's National e-Invoice System (KSeF).
+_Avoid_: Invoice hash, external id
+
+**Foreign Currency Basis**:
+Original currency code, original amount, NBP Table A average exchange rate from the last business day preceding the Revenue Date, and NBP table identifier stored alongside a PLN Revenue Entry for auditability.
+_Avoid_: FX rate, conversion metadata
+
+**ZUS Payment**:
+An actual social security, health insurance, or Labor Fund transfer paid to ZUS on a specific payment date for a specific contribution month (Accounting ADR 0002).
+_Avoid_: ZUS bill, social security expense
+
+**ZUS Regime**:
+The entrepreneur's active social contribution scheme (Ulga na start, Preferential ZUS, Small ZUS Plus, or Full ZUS), together with voluntary sickness coverage and accident rate, used to estimate monthly dues.
+_Avoid_: ZUS plan, tier
+
+**Tax Settlement Period**:
+One monthly or quarterly window in a tax year for which lump-sum tax advances are computed from Revenue Entries and paid ZUS Payments.
+_Avoid_: Billing cycle, interval
+
+**Health Insurance Settlement**:
+Year-to-date and annual reconciliation across the three ryczałt health-insurance revenue thresholds (60 000 PLN and 300 000 PLN), showing the active bracket, remaining headroom, and projected year-end adjustment.
+_Avoid_: Health report, ZUS balance
+
+**JPK_EWP(4) Export**:
+An XML document conforming to the Ministry of Finance `JPK_EWP (4)` schema version `1-0`, prepared for local XSD verification and manual submission through Klient JPK WEB (Accounting ADR 0003).
+_Avoid_: Tax return, XML dump, JPK file
+
+**KSeF Connection**:
+A User's link to a KSeF API 2.0 environment (`test`, `demo`, or `prod`) backed by an encrypted authorization token used to retrieve sales invoices (Accounting ADR 0003).
+_Avoid_: KSeF session, API key
+
+**KSeF Invoice**:
+A sales invoice retrieved from KSeF 2.0 together with its metadata and optional FA(3) line details, staged for rate assignment before booking into Revenue Entries.
+_Avoid_: Remote invoice, e-invoice
+
+**User**:
+Owned by Identity. For Accounting, the sole proprietor who owns a Taxpayer Profile, Revenue Entries, ZUS Payments, and KSeF Connection, referenced by id. See [Identity](../identity/GLOSSARY.md).
