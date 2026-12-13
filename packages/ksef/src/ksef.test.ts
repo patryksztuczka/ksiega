@@ -2,8 +2,9 @@ import { assert, describe, it } from "@effect/vitest";
 import { KsefGateway, SecretCipher } from "@ksiega/core/accounting";
 import { IsoDate } from "@ksiega/domain/accounting/money";
 import { Nip } from "@ksiega/domain/accounting/taxpayer-profile";
-import { Effect, Layer, Option, Redacted } from "effect";
+import { DateTime, Effect, Layer, Option, Predicate, Redacted, Schema } from "effect";
 import { HttpClient, HttpClientResponse } from "effect/http";
+import { TestClock } from "effect/testing";
 
 import { parseFaInvoiceXml } from "./fa3-parser.ts";
 import { KsefHttpGateway } from "./ksef-http-gateway.ts";
@@ -192,9 +193,15 @@ describe("parseFaInvoiceXml", () => {
   });
 });
 
+const decodeMetadataQuery = Schema.decodeUnknownSync(
+  Schema.fromJsonString(
+    Schema.Struct({ dateRange: Schema.Struct({ from: Schema.String, to: Schema.String }) }),
+  ),
+);
+
 describe("KsefHttpGateway", () => {
   it.effect(
-    "authenticates with KSeF 2.0 token flow and enriches Subject1 invoices with FA(3) XML",
+    "authenticates with a KSeF token and fetches a year of Subject1 invoices in windows KSeF accepts",
     () =>
       Effect.gen(function* () {
         const keyPair = yield* Effect.promise(() =>
@@ -216,6 +223,11 @@ describe("KsefHttpGateway", () => {
 
         const certBase64 = bytesToBase64(buildMinimalX509Der(new Uint8Array(spkiBuffer)));
         const ksefNum = "5261040828-20260131-ABCDEF-123456-AB";
+        const requestedWindows: Array<string> = [];
+
+        yield* TestClock.setTime(
+          DateTime.toEpochMillis(DateTime.makeUnsafe("2026-12-13T12:00:00Z")),
+        );
 
         const mockHttp = Layer.succeed(
           HttpClient.HttpClient,
@@ -304,28 +316,60 @@ describe("KsefHttpGateway", () => {
             }
 
             if (path.endsWith("/invoices/query/metadata")) {
+              const body = Predicate.isTagged(request.body, "Uint8Array")
+                ? decodeMetadataQuery(new TextDecoder().decode(request.body.body))
+                : undefined;
+
+              const from = Date.parse(body?.dateRange.from ?? "");
+              const to = Date.parse(body?.dateRange.to ?? "");
+
+              requestedWindows.push(`${body?.dateRange.from ?? ""}..${body?.dateRange.to ?? ""}`);
+
+              if (!(to - from <= 100 * 86_400_000)) {
+                return Effect.succeed(
+                  HttpClientResponse.fromWeb(
+                    request,
+                    new Response(
+                      JSON.stringify({
+                        exception: {
+                          exceptionDetailList: [
+                            {
+                              exceptionCode: 21405,
+                              exceptionDescription: "Błąd walidacji danych wejściowych.",
+                              details: ["Maksymalny dozwolony okres wynosi 100 dni."],
+                            },
+                          ],
+                        },
+                      }),
+                      { status: 400, headers: { "content-type": "application/json" } },
+                    ),
+                  ),
+                );
+              }
+
+              const issueDate = Date.parse("2026-02-01T00:00:00Z");
+
               return Effect.succeed(
                 HttpClientResponse.fromWeb(
                   request,
                   new Response(
                     JSON.stringify({
                       hasMore: false,
-                      invoices: [
-                        {
-                          ksefNumber: ksefNum,
-                          invoiceNumber: "FV/2026/01/001",
-                          issueDate: "2026-02-01",
-                          invoiceType: "Vat",
-                          currency: "PLN",
-                          netAmount: 10000,
-                          grossAmount: 12300,
-                          vatAmount: 2300,
-                          buyer: {
-                            name: "Acme Sp. z o.o.",
-                            identifier: { type: "Nip", value: "5252344078" },
-                          },
+                      isTruncated: false,
+                      invoices: (issueDate >= from && issueDate <= to ? [0] : []).map(() => ({
+                        ksefNumber: ksefNum,
+                        invoiceNumber: "FV/2026/01/001",
+                        issueDate: "2026-02-01",
+                        invoiceType: "Vat",
+                        currency: "PLN",
+                        netAmount: 10000,
+                        grossAmount: 12300,
+                        vatAmount: 2300,
+                        buyer: {
+                          name: "Acme Sp. z o.o.",
+                          identifier: { type: "Nip", value: "5252344078" },
                         },
-                      ],
+                      })),
                     }),
                     { status: 200, headers: { "content-type": "application/json" } },
                   ),
@@ -357,15 +401,65 @@ describe("KsefHttpGateway", () => {
             nip: Nip.make("5261040828"),
             token: Redacted.make("sample-ksef-token"),
             dateFrom: IsoDate.make("2026-01-01"),
-            dateTo: IsoDate.make("2026-02-28"),
+            dateTo: IsoDate.make("2026-12-31"),
           }),
         ).pipe(Effect.provide(KsefHttpGateway.layer().pipe(Layer.provide(mockHttp))));
 
+        assert.deepStrictEqual(requestedWindows, [
+          "2026-01-01T00:00:00.000Z..2026-03-31T23:59:59.000Z",
+          "2026-04-01T00:00:00.000Z..2026-06-29T23:59:59.000Z",
+          "2026-06-30T00:00:00.000Z..2026-09-27T23:59:59.000Z",
+          "2026-09-28T00:00:00.000Z..2026-12-13T12:00:00.000Z",
+        ]);
         assert.strictEqual(invoices.length, 1);
         assert.strictEqual(invoices[0]?.ksefNumber, ksefNum);
         assert.strictEqual(invoices[0]?.revenueDate, "2026-01-31");
         assert.strictEqual(invoices[0]?.netMinor, 1_000_000);
         assert.strictEqual(invoices[0]?.lines[0]?.name, "Software development");
       }),
+  );
+
+  it.effect("puts the exception KSeF returns with an error status into the failure reason", () =>
+    Effect.gen(function* () {
+      const mockHttp = Layer.succeed(
+        HttpClient.HttpClient,
+        HttpClient.make((request) =>
+          Effect.succeed(
+            HttpClientResponse.fromWeb(
+              request,
+              new Response(
+                JSON.stringify({
+                  exception: {
+                    exceptionDetailList: [
+                      {
+                        exceptionCode: 21405,
+                        exceptionDescription: "Błąd walidacji danych wejściowych.",
+                        details: ["Pole contextIdentifier jest wymagane."],
+                      },
+                    ],
+                  },
+                }),
+                { status: 400, headers: { "content-type": "application/json" } },
+              ),
+            ),
+          ),
+        ),
+      );
+
+      const failure = yield* KsefGateway.use((gateway) =>
+        gateway.fetchSalesInvoices({
+          environment: "test",
+          nip: Nip.make("5261040828"),
+          token: Redacted.make("sample-ksef-token"),
+          dateFrom: IsoDate.make("2026-01-01"),
+          dateTo: IsoDate.make("2026-01-31"),
+        }),
+      ).pipe(Effect.provide(KsefHttpGateway.layer().pipe(Layer.provide(mockHttp))), Effect.flip);
+
+      assert.strictEqual(
+        failure.reason,
+        "Nie udało się pobrać certyfikatów publicznych KSeF (HTTP 400): 21405 · Błąd walidacji danych wejściowych. · Pole contextIdentifier jest wymagane.",
+      );
+    }),
   );
 });

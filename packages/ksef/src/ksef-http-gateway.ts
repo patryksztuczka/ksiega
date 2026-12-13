@@ -11,6 +11,7 @@ import {
 } from "@ksiega/domain/accounting/revenue-entry";
 import {
   Cause,
+  DateTime,
   Duration,
   Effect,
   Layer,
@@ -36,9 +37,11 @@ const KSEF_BASE_URLS: Readonly<Record<KsefEnvironment, string>> = {
 
 const XML_FETCH_CONCURRENCY = 4;
 
-const MAX_METADATA_PAGES = 20;
+const MAX_METADATA_PAGES = 40;
 
-const PAGE_SIZE = 100;
+const PAGE_SIZE = 250;
+
+const QUERY_WINDOW_DAYS = 90;
 
 const PublicKeyCertificate = Schema.Struct({
   certificate: Schema.String,
@@ -96,17 +99,99 @@ const InvoiceMetadataItem = Schema.Struct({
 
 const InvoiceMetadataPageResponse = Schema.Struct({
   hasMore: Schema.Boolean,
+  isTruncated: Schema.Boolean,
   invoices: Schema.Array(InvoiceMetadataItem),
 });
 
-const formatHttpFailure = (
-  prefix: string,
-  cause: HttpClientError.HttpClientError | Schema.SchemaError | Cause.TimeoutError,
-): string =>
-  Predicate.isTagged(cause, "HttpClientError") &&
-  Predicate.isTagged(cause.reason, "StatusCodeError")
-    ? `${prefix} (HTTP ${String(cause.reason.response.status)})`
-    : `${prefix}: ${Cause.pretty(Cause.fail(cause))}`;
+const KsefExceptionResponse = Schema.Struct({
+  exception: Schema.optional(
+    Schema.NullOr(
+      Schema.Struct({
+        exceptionDetailList: Schema.optional(
+          Schema.NullOr(
+            Schema.Array(
+              Schema.Struct({
+                exceptionCode: Schema.optional(Schema.Int),
+                exceptionDescription: Schema.optional(Schema.NullOr(Schema.String)),
+                details: Schema.optional(Schema.NullOr(Schema.Array(Schema.String))),
+              }),
+            ),
+          ),
+        ),
+      }),
+    ),
+  ),
+});
+
+type KsefHttpFailure = HttpClientError.HttpClientError | Schema.SchemaError | Cause.TimeoutError;
+
+const describeHttpFailure = (prefix: string, cause: KsefHttpFailure): Effect.Effect<string> => {
+  if (
+    !Predicate.isTagged(cause, "HttpClientError") ||
+    !Predicate.isTagged(cause.reason, "StatusCodeError")
+  ) {
+    return Effect.succeed(`${prefix}: ${Cause.pretty(Cause.fail(cause))}`);
+  }
+
+  const status = `${prefix} (HTTP ${String(cause.reason.response.status)})`;
+
+  return cause.reason.response.json.pipe(
+    Effect.flatMap(Schema.decodeUnknownEffect(KsefExceptionResponse)),
+    Effect.map((body) =>
+      (body.exception?.exceptionDetailList ?? []).map((detail) =>
+        [
+          detail.exceptionCode === undefined ? undefined : String(detail.exceptionCode),
+          detail.exceptionDescription,
+          ...(detail.details ?? []),
+        ]
+          .filter((part) => part !== undefined && part !== null && part !== "")
+          .join(" · "),
+      ),
+    ),
+    Effect.map((details) => (details.length === 0 ? status : `${status}: ${details.join("; ")}`)),
+    Effect.orElseSucceed(() => status),
+  );
+};
+
+const failWithReason =
+  <E>(prefix: string, makeError: (reason: string) => E) =>
+  (cause: KsefHttpFailure): Effect.Effect<never, E> =>
+    Effect.flatMap(describeHttpFailure(prefix, cause), (reason) => Effect.fail(makeError(reason)));
+
+const authenticationFailure = (prefix: string) =>
+  failWithReason(prefix, (reason) => new KsefAuthenticationError({ reason }));
+
+const apiFailure = (prefix: string) =>
+  failWithReason(prefix, (reason) => new KsefApiError({ reason }));
+
+interface QueryWindow {
+  readonly from: string;
+  readonly to: string;
+}
+
+const queryWindows = (
+  dateFrom: string,
+  dateTo: string,
+  now: DateTime.Utc,
+): ReadonlyArray<QueryWindow> => {
+  const requestedEnd = DateTime.makeUnsafe(`${dateTo}T23:59:59Z`);
+  const end = DateTime.isLessThan(now, requestedEnd) ? now : requestedEnd;
+  const windows: Array<QueryWindow> = [];
+  let start = DateTime.makeUnsafe(`${dateFrom}T00:00:00Z`);
+
+  while (!DateTime.isGreaterThan(start, end)) {
+    const windowEnd = DateTime.subtract(DateTime.add(start, { days: QUERY_WINDOW_DAYS }), {
+      seconds: 1,
+    });
+
+    const to = DateTime.isLessThan(windowEnd, end) ? windowEnd : end;
+
+    windows.push({ from: DateTime.formatIso(start), to: DateTime.formatIso(to) });
+    start = DateTime.add(to, { seconds: 1 });
+  }
+
+  return windows;
+};
 
 const toMinorUnits = (amount: number): Grosze => Grosze.make(Math.round(amount * 100));
 
@@ -174,14 +259,8 @@ export const KsefHttpGateway = {
                 Effect.flatMap(HttpClientResponse.filterStatusOk),
                 Effect.flatMap(HttpClientResponse.schemaBodyJson(PublicKeyCertificatesResponse)),
                 Effect.timeout(Duration.seconds(15)),
-                Effect.mapError(
-                  (cause) =>
-                    new KsefAuthenticationError({
-                      reason: formatHttpFailure(
-                        "Nie udało się pobrać certyfikatów publicznych KSeF",
-                        cause,
-                      ),
-                    }),
+                Effect.catch(
+                  authenticationFailure("Nie udało się pobrać certyfikatów publicznych KSeF"),
                 ),
               );
 
@@ -205,14 +284,8 @@ export const KsefHttpGateway = {
                 Effect.flatMap(HttpClientResponse.filterStatusOk),
                 Effect.flatMap(HttpClientResponse.schemaBodyJson(AuthChallengeResponse)),
                 Effect.timeout(Duration.seconds(15)),
-                Effect.mapError(
-                  (cause) =>
-                    new KsefAuthenticationError({
-                      reason: formatHttpFailure(
-                        "Nie udało się pobrać wyzwania KSeF (/auth/challenge)",
-                        cause,
-                      ),
-                    }),
+                Effect.catch(
+                  authenticationFailure("Nie udało się pobrać wyzwania KSeF (/auth/challenge)"),
                 ),
               );
 
@@ -237,14 +310,8 @@ export const KsefHttpGateway = {
                 Effect.flatMap(HttpClientResponse.filterStatusOk),
                 Effect.flatMap(HttpClientResponse.schemaBodyJson(AuthKsefTokenResponse)),
                 Effect.timeout(Duration.seconds(15)),
-                Effect.mapError(
-                  (cause) =>
-                    new KsefAuthenticationError({
-                      reason: formatHttpFailure(
-                        "Uwierzytelnianie tokenem KSeF zostało odrzucone",
-                        cause,
-                      ),
-                    }),
+                Effect.catch(
+                  authenticationFailure("Uwierzytelnianie tokenem KSeF zostało odrzucone"),
                 ),
               );
 
@@ -259,14 +326,8 @@ export const KsefHttpGateway = {
                 Effect.flatMap(HttpClientResponse.filterStatusOk),
                 Effect.flatMap(HttpClientResponse.schemaBodyJson(AuthStatusResponse)),
                 Effect.timeout(Duration.seconds(15)),
-                Effect.mapError(
-                  (cause) =>
-                    new KsefAuthenticationError({
-                      reason: formatHttpFailure(
-                        "Błąd sprawdzania statusu uwierzytelnienia KSeF",
-                        cause,
-                      ),
-                    }),
+                Effect.catch(
+                  authenticationFailure("Błąd sprawdzania statusu uwierzytelnienia KSeF"),
                 ),
                 Effect.flatMap(
                   (
@@ -317,14 +378,8 @@ export const KsefHttpGateway = {
                 Effect.flatMap(HttpClientResponse.filterStatusOk),
                 Effect.flatMap(HttpClientResponse.schemaBodyJson(TokenRedeemResponse)),
                 Effect.timeout(Duration.seconds(15)),
-                Effect.mapError(
-                  (cause) =>
-                    new KsefAuthenticationError({
-                      reason: formatHttpFailure(
-                        "Nie udało się wymienić tokena operacyjnego KSeF na JWT",
-                        cause,
-                      ),
-                    }),
+                Effect.catch(
+                  authenticationFailure("Nie udało się wymienić tokena operacyjnego KSeF na JWT"),
                 ),
               );
 
@@ -337,43 +392,53 @@ export const KsefHttpGateway = {
               const baseUrl = baseUrls[request.environment].replace(/\/$/u, "");
               const accessToken = yield* authenticate(baseUrl, request.nip, request.token);
               const collected: Array<typeof InvoiceMetadataItem.Type> = [];
+              const windows = queryWindows(request.dateFrom, request.dateTo, yield* DateTime.now);
 
-              for (let pageOffset = 0; pageOffset < MAX_METADATA_PAGES; pageOffset += 1) {
-                const page = yield* http
-                  .execute(
-                    HttpClientRequest.post(
-                      `${baseUrl}/invoices/query/metadata?sortOrder=Asc&pageOffset=${String(pageOffset)}&pageSize=${String(PAGE_SIZE)}`,
-                    ).pipe(
-                      HttpClientRequest.acceptJson,
-                      HttpClientRequest.bearerToken(Redacted.value(accessToken)),
-                      HttpClientRequest.bodyJsonUnsafe({
-                        subjectType: "Subject1",
-                        dateRange: {
-                          dateType: "Issue",
-                          from: `${request.dateFrom}T00:00:00Z`,
-                          to: `${request.dateTo}T23:59:59Z`,
-                        },
-                      }),
-                    ),
-                  )
-                  .pipe(
-                    Effect.flatMap(HttpClientResponse.filterStatusOk),
-                    Effect.flatMap(HttpClientResponse.schemaBodyJson(InvoiceMetadataPageResponse)),
-                    Effect.timeout(Duration.seconds(20)),
-                    Effect.mapError(
-                      (cause) =>
-                        new KsefApiError({
-                          reason: formatHttpFailure(
-                            "Nie udało się pobrać listy faktur z KSeF",
-                            cause,
-                          ),
+              for (const window of windows) {
+                let hasMore = true;
+
+                for (
+                  let pageOffset = 0;
+                  hasMore && pageOffset < MAX_METADATA_PAGES;
+                  pageOffset += 1
+                ) {
+                  const page = yield* http
+                    .execute(
+                      HttpClientRequest.post(
+                        `${baseUrl}/invoices/query/metadata?sortOrder=Asc&pageOffset=${String(pageOffset)}&pageSize=${String(PAGE_SIZE)}`,
+                      ).pipe(
+                        HttpClientRequest.acceptJson,
+                        HttpClientRequest.bearerToken(Redacted.value(accessToken)),
+                        HttpClientRequest.bodyJsonUnsafe({
+                          subjectType: "Subject1",
+                          dateRange: { dateType: "Issue", from: window.from, to: window.to },
                         }),
-                    ),
-                  );
+                      ),
+                    )
+                    .pipe(
+                      Effect.flatMap(HttpClientResponse.filterStatusOk),
+                      Effect.flatMap(
+                        HttpClientResponse.schemaBodyJson(InvoiceMetadataPageResponse),
+                      ),
+                      Effect.timeout(Duration.seconds(20)),
+                      Effect.catch(apiFailure("Nie udało się pobrać listy faktur z KSeF")),
+                    );
 
-                collected.push(...page.invoices);
+                  if (page.isTruncated) {
+                    return yield* new KsefApiError({
+                      reason: `KSeF obciął wyniki dla okresu ${window.from} – ${window.to}. Zawęź zakres dat.`,
+                    });
+                  }
 
-                if (!page.hasMore) break;
+                  collected.push(...page.invoices);
+                  hasMore = page.hasMore;
+                }
+
+                if (hasMore) {
+                  return yield* new KsefApiError({
+                    reason: `Za dużo faktur w okresie ${window.from} – ${window.to} (ponad ${String(MAX_METADATA_PAGES * PAGE_SIZE)}). Zawęź zakres dat.`,
+                  });
+                }
               }
 
               return yield* Effect.forEach(
