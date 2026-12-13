@@ -39,7 +39,6 @@ const effectRules = {
     "error",
     {
       allow: [
-        "apps/api/src/server.ts",
         "apps/api/src/app.layer.ts",
         "apps/infra/src/worker.ts",
         "packages/database/src/migrate.ts",
@@ -71,11 +70,7 @@ const effectRules = {
   "@ksiega/effect/run-only-in-entry-points": [
     "error",
     {
-      allow: [
-        "apps/api/src/server.ts",
-        "packages/database/src/migrate.ts",
-        "**/vitest.global-setup.ts",
-      ],
+      allow: ["packages/database/src/migrate.ts", "**/vitest.global-setup.ts"],
     },
   ],
   "@ksiega/effect/service-explicit-shape": "error",

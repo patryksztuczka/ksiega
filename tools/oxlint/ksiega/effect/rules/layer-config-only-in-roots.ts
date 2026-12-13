@@ -6,7 +6,6 @@ import { ruleOptions } from "../shared/options.ts";
 import { matchesAny, relativeFilename } from "../shared/paths.ts";
 
 const defaultAllow = [
-  "apps/api/src/server.ts",
   "apps/api/src/app.layer.ts",
   "apps/infra/src/worker.ts",
   "packages/database/src/migrate.ts",

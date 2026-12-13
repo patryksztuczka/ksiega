@@ -51,11 +51,9 @@ A timeout turns a hang into a typed failure instead of a request that waits unti
 
 ## Scheduled work
 
-### jobs.where: a loop on the server, a Cron Trigger on a Worker
+### jobs.where: Cron Triggers on the Worker
 
-The api server is a long-lived Node process, so recurring work is a layer that `server.ts` provides: `Layer.effectDiscard(work.pipe(Effect.repeat(…), Effect.forkScoped))`. Every running container runs its own copy of the loop, so the claim in `jobs.idempotency` decides which one does the work.
-
-A Cloudflare Worker lives for one event. `Effect.repeat(Schedule.spaced(…))` inside it stops when the request ends, so on the Cloudflare host recurring work is a Cron Trigger declared in the Cloudflare stack and handled by the Worker as a scheduled event.
+A Cloudflare Worker lives for one event. `Effect.repeat(Schedule.spaced(…))` inside it stops when the request ends, so recurring work is a Cron Trigger declared in the Cloudflare stack and handled by the Worker as a scheduled event.
 
 ### jobs.shape: a job is `run(period)`; the entry point picks the period
 

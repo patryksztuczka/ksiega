@@ -101,8 +101,8 @@ No rule checks bounded concurrency or the reason for a detached fork ([09](09-co
 
 | Option                             | Value                                                                                                                                          |
 | ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| `run-only-in-entry-points` `allow` | `apps/api/src/server.ts`, `packages/database/src/migrate.ts`, `**/vitest.global-setup.ts`                                                      |
-| `layer-config-only-in-roots` roots | `apps/api/src/server.ts`, `apps/api/src/app.layer.ts`, `apps/infra/src/worker.ts`, `packages/database/src/migrate.ts`                          |
+| `run-only-in-entry-points` `allow` | `packages/database/src/migrate.ts`, `**/vitest.global-setup.ts`                                                                                |
+| `layer-config-only-in-roots` roots | `apps/api/src/app.layer.ts`, `apps/infra/src/worker.ts`, `packages/database/src/migrate.ts`                                                    |
 | `module-boundaries`                | `sourceRoot: packages/core/src`, `indexOnly: packages/*/src/**`, `rootFiles: apps/*/src/*`                                                     |
 | `service-id-matches-path`          | prefix `ksiega/core`, `sourceRoot: packages/core/src`, extra root `packages/*/src` → `ksiega/*` (the folder name fills `*`), `idSource: class` |
 | `effectRules` override `files`     | `apps/api`, `apps/infra`, `packages/**`                                                                                                        |

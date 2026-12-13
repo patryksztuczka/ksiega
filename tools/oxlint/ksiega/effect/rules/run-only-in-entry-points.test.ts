@@ -11,7 +11,7 @@ tester.run("@ksiega/effect/run-only-in-entry-points", runOnlyInEntryPointsRule, 
     },
     {
       code: 'import { Effect } from "effect"; export default { fetch: (req) => Effect.runPromise(handle(req)) };',
-      filename: "apps/api/src/server.ts",
+      filename: "packages/database/src/migrate.ts",
     },
     {
       code: 'import { ManagedRuntime } from "effect"; export const runtime = ManagedRuntime.make(AppLayer);',
@@ -46,7 +46,7 @@ tester.run("@ksiega/effect/run-only-in-entry-points", runOnlyInEntryPointsRule, 
     },
     {
       code: 'import { Effect } from "effect"; const run = Effect.runPromiseWith(services);',
-      filename: "apps/api/src/server.ts",
+      filename: "packages/database/src/migrate.ts",
     },
   ],
   invalid: [

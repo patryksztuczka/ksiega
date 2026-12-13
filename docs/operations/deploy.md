@@ -1,51 +1,8 @@
 # Deploy
 
-The api is a Node server in a container image that also serves the built web app (root ADR 0013). Alchemy builds the image and runs it on a Docker host: this machine, or a server you reach over SSH. The database is any Postgres the container can reach. The stack does not create it.
+`apps/infra/alchemy.run.ts` deploys the api as one Cloudflare Worker, `apps/infra/src/worker.ts`, which serves `apps/web/dist` as static assets and reaches Postgres on your VPS through Cloudflare Hyperdrive (root ADR 0016).
 
-The template also ships a Cloudflare host. A project keeps one of the two; the `keep-or-cut` skill deletes the other.
-
-## Container
-
-### Point it at a database
-
-Create a Postgres database and put its connection string in `.env.production.local`, which is gitignored:
-
-```sh
-DATABASE_URL=postgres://user:password@host:5432/app
-```
-
-The container connects to that URL, so the host must be reachable from the Docker host. In CI, set `DATABASE_URL` as a secret instead. `pnpm env:check` with `APP_ENV=production` fails while it is missing.
-
-Alchemy keeps its state in the `alchemy_*` tables of the same database. The deploy scripts pass `--stage prod`, so a deploy from your laptop and one from CI see the same resources. Without `--stage`, Alchemy picks `live_${USER}`, which differs between machines.
-
-### Choose the Docker host
-
-Without `DEPLOY_DOCKER_HOST`, the deploy runs the container on the local Docker engine. To deploy to a server, install Docker there, make sure `ssh deploy@example.com docker info` works without a password prompt, and set:
-
-```sh
-DEPLOY_DOCKER_HOST=ssh://deploy@example.com
-API_PORT=3000
-```
-
-The image is built on that server, so a laptop on a different CPU architecture needs no cross-build. The container publishes `API_PORT` (3000 by default) and has no TLS: put Caddy, Traefik or a load balancer in front of it, and set `AUTH_BASE_URL` to the public origin.
-
-### Deploy
-
-```sh
-pnpm run deploy      # plain `pnpm deploy` is a pnpm built-in
-```
-
-The deploy builds every package, applies `packages/database/migrations/` to `DATABASE_URL` with `cli db migrate` (root ADR 0011), then runs `alchemy deploy` on `apps/infra/alchemy.run.ts`. The stack generates better-auth's signing secret, builds `apps/infra/api.Dockerfile` and starts the container with `restart: unless-stopped`. It passes the container `DATABASE_URL`, the generated `AUTH_SECRET`, and the `AUTH_*`, `MAIL_*`, `GITHUB_*` and `GOOGLE_*` variables that are set. No secret goes in a committed file.
-
-`pnpm --filter @ksiega/infra run destroy` removes the container and the image.
-
-### Another cloud
-
-The image runs anywhere containers run. To deploy it to a cloud, replace `Docker.Container` in `apps/infra/alchemy.run.ts` with that cloud's resource and keep the image: `GCP.Run.Service` from `@alchemy.run/gcp`, `AWS.ECS.Service` from `@alchemy.run/aws`, or the Fly, Hetzner and Kubernetes packages. Push the image to the cloud's registry with the `registry` option of `Docker.Image`. Azure has no Alchemy provider: run the image in Azure Container Apps yourself, or on AKS through `@alchemy.run/kubernetes`.
-
-## Cloudflare
-
-`apps/infra/cloudflare.run.ts` deploys the same api as one Cloudflare Worker, `apps/infra/src/worker.ts`, which serves `apps/web/dist` as static assets and reaches Postgres through Hyperdrive.
+## Connect Cloudflare
 
 Once per machine, add the provider to an Alchemy profile:
 
@@ -53,17 +10,29 @@ Once per machine, add the provider to an Alchemy profile:
 pnpm --filter @ksiega/infra exec alchemy profile edit --add Cloudflare
 ```
 
-In CI, set `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` instead. Set `DATABASE_URL` as for the container.
+In CI, set `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` instead.
 
-Alchemy keeps the state of this stack on Cloudflare, in a Worker and its Durable Object that the first deploy creates. `Cloudflare.state({ name: "ksiega" })` in `apps/infra/cloudflare.run.ts` names the Worker `alchemy-state-store-` followed by the project name, so nobody takes it for a stray Worker. Deleting it loses the record of what the stack owns. If that happens, `alchemy deploy cloudflare.run.ts --stage prod --adopt` recreates the store and adopts the resources still there. The api Worker has the fixed name `ksiega`, so the deploy finds it; with Alchemy's default name, a random suffix kept only in the state, it would create a second Worker instead.
+## Point it at Postgres
 
-Then:
+Put the connection string for your VPS Postgres database in `.env.production.local`, which Git ignores:
 
 ```sh
-pnpm --filter @ksiega/infra run deploy:cloudflare
+DATABASE_URL=postgres://user:password@host:5432/app
 ```
 
-`pnpm --filter @ksiega/infra run dev:cloudflare` runs the Worker locally with `alchemy dev`, in place of the Node server `pnpm dev` starts. When a project keeps only the Cloudflare host, `keep-or-cut` makes these the plain `dev`, `deploy` and `destroy` scripts, so `pnpm dev` and `pnpm run deploy` use them.
+In CI, set `DATABASE_URL` as a secret instead. `pnpm env:check` with `APP_ENV=production` fails while it is missing.
+
+Alchemy keeps the state of this stack on Cloudflare, in a Worker and its Durable Object that the first deploy creates. `Cloudflare.state({ name: "ksiega" })` in `apps/infra/alchemy.run.ts` names the Worker `alchemy-state-store-ksiega`, so nobody takes it for a stray Worker. Deleting it loses the record of what the stack owns. If that happens, `pnpm --filter @ksiega/infra exec alchemy deploy --stage prod --adopt` recreates the store and adopts the resources still there. The api Worker has the fixed name `ksiega`, so the deploy finds it instead of creating a second Worker.
+
+## Deploy
+
+```sh
+pnpm run deploy      # plain `pnpm deploy` is a pnpm built-in
+```
+
+The deploy builds every package, applies `packages/database/migrations/` to `DATABASE_URL` through `packages/database/src/migrate.ts` (root ADR 0011), then runs `alchemy deploy --stage prod` on `apps/infra/alchemy.run.ts`.
+
+`pnpm --filter @ksiega/infra run destroy` removes the deployed resources.
 
 ## Before a deploy
 
@@ -71,4 +40,4 @@ A deploy to a shared stage, `alchemy destroy`, and a deploy whose plan replaces 
 
 ## Mail transport
 
-Sign-up sends a confirmation link, so a deployed api needs a way to send mail. Only Mailpit exists today, and without a real transport the api refuses to start. Root ADR 0006 describes how to add one and set `MAIL_TRANSPORT`.
+Sign-up sends a confirmation link, so a deployed api needs a production mail transport. Only local Mailpit is wired today, and without a real transport the api refuses to start. Planned provider: **Cloudflare Email Service** — add its `Mailer` adapter (root ADR 0006) and set `MAIL_TRANSPORT` before the first deploy.
