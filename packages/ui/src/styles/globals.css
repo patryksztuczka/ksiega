@@ -18,12 +18,31 @@
   letter-spacing: -0.02em;
 }
 
+@utility figure {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+
 @layer base {
   * {
-    @apply border-border outline-ring/50;
+    @apply border-border outline-ring/40;
+  }
+
+  html {
+    scrollbar-gutter: stable;
   }
 
   body {
-    @apply bg-background text-foreground;
+    @apply bg-background text-foreground antialiased;
+  }
+
+  ::selection {
+    background: color-mix(in oklab, var(--brand) 24%, transparent);
+  }
+
+  @media print {
+    body {
+      background: #ffffff;
+    }
   }
 }
