@@ -4,14 +4,18 @@ import { replaceZusPeriods } from "@ksiega/client-runtime/accounting";
 import { IsoDate } from "@ksiega/domain/accounting/money";
 import { suggestZusPeriods } from "@ksiega/domain/accounting/zus-period";
 import type { ZusPeriod } from "@ksiega/domain/accounting/zus-period";
+import { Badge } from "@ksiega/ui/components/badge";
 import { Button } from "@ksiega/ui/components/button";
 import { Checkbox } from "@ksiega/ui/components/checkbox";
+import { Field } from "@ksiega/ui/components/field";
 import { Input } from "@ksiega/ui/components/input";
-import { Label } from "@ksiega/ui/components/label";
+import { Select } from "@ksiega/ui/components/select";
 import { Exit, Schema } from "effect";
+import { PlusIcon, Trash2Icon } from "lucide-react";
 import { useState } from "react";
 import { Controller, useFieldArray, useForm, useFormState, useWatch } from "react-hook-form";
 
+import { Notice } from "../../../shared/feedback/notice.tsx";
 import {
   accountingFailureMessage,
   ZUS_REGIMES,
@@ -36,7 +40,7 @@ const toFormValues = (periods: ReadonlyArray<ZusPeriod>): ZusPeriodsFormValues =
 
 const FieldError = ({ message }: { readonly message: string | undefined }) =>
   message === undefined ? undefined : (
-    <p role="alert" className="text-xs text-destructive">
+    <p role="alert" className="text-xs font-medium text-destructive">
       {message}
     </p>
   );
@@ -58,26 +62,26 @@ const SuggestPeriods = ({
   const [error, setError] = useState<string | undefined>(undefined);
 
   return (
-    <div className="grid gap-3 rounded-lg border bg-muted/30 p-3">
-      <div className="grid gap-3 sm:grid-cols-[minmax(0,12rem)_1fr_auto] sm:items-end">
-        <div className="grid gap-1.5">
-          <Label htmlFor="zus-suggest-start">Data rozpoczęcia działalności</Label>
+    <div className="grid gap-4 rounded-2xl bg-secondary p-4">
+      <p className="text-sm font-semibold">Zaproponuj okresy od daty rozpoczęcia</p>
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,13rem)_1fr_auto] lg:items-end">
+        <Field label="Data rozpoczęcia działalności" htmlFor="zus-suggest-start">
           <Input
             id="zus-suggest-start"
             type="date"
             value={businessStartDate}
             onChange={(event) => setBusinessStartDate(event.target.value)}
           />
-        </div>
-        <div className="flex flex-wrap gap-4 pb-2">
-          <label className="flex items-center gap-2 text-sm">
+        </Field>
+        <div className="flex flex-wrap gap-x-6 gap-y-3 lg:pb-2.5">
+          <label className="flex cursor-pointer items-center gap-2.5 text-sm">
             <Checkbox
               checked={ulgaNaStart}
               onCheckedChange={(checked) => setUlgaNaStart(checked === true)}
             />
             Korzystałem z ulgi na start
           </label>
-          <label className="flex items-center gap-2 text-sm">
+          <label className="flex cursor-pointer items-center gap-2.5 text-sm">
             <Checkbox
               checked={preferential}
               onCheckedChange={(checked) => setPreferential(checked === true)}
@@ -87,7 +91,6 @@ const SuggestPeriods = ({
         </div>
         <Button
           type="button"
-          variant="outline"
           onClick={() => {
             if (!isIsoDate(businessStartDate)) {
               setError("Podaj datę rozpoczęcia działalności, aby zaproponować okresy.");
@@ -138,7 +141,7 @@ export const ZusPeriodsEditor = ({ initial }: { readonly initial: ReadonlyArray<
   const failure = accountingFailureMessage(saveState);
 
   return (
-    <form noValidate onSubmit={onSubmit} className="grid gap-4">
+    <form noValidate onSubmit={onSubmit} className="grid gap-5">
       <SuggestPeriods
         initialStartDate={initial[0]?.startDate ?? ""}
         onSuggest={(businessStartDate, ulgaNaStart, preferential) => {
@@ -164,14 +167,26 @@ export const ZusPeriodsEditor = ({ initial }: { readonly initial: ReadonlyArray<
               <li
                 key={field.id}
                 aria-label={`Okres ZUS ${String(index + 1)}`}
-                className="grid gap-2 rounded-lg border p-3"
+                className="grid gap-4 rounded-2xl border p-4"
               >
-                <div className="grid gap-3 sm:grid-cols-[1.4fr_1fr_1fr_1fr_auto] sm:items-end">
-                  <div className="grid gap-1.5">
-                    <Label htmlFor={id("regime")}>Rodzaj</Label>
-                    <select
+                <div className="flex items-center justify-between gap-3">
+                  <Badge>Okres {index + 1}</Badge>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    className="text-muted-foreground hover:text-destructive"
+                    aria-label={`Usuń okres ${String(index + 1)}`}
+                    onClick={() => remove(index)}
+                  >
+                    <Trash2Icon aria-hidden="true" />
+                  </Button>
+                </div>
+
+                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                  <Field label="Rodzaj" htmlFor={id("regime")}>
+                    <Select
                       id={id("regime")}
-                      className="h-9 rounded-md border bg-background px-2.5 text-sm"
                       {...form.register(`periods.${index}.regime`, {
                         onChange: (event: { target: { value: string } }) => {
                           if (event.target.value !== "maly_zus_plus") {
@@ -185,50 +200,65 @@ export const ZusPeriodsEditor = ({ initial }: { readonly initial: ReadonlyArray<
                           {zusRegimeLabel(regime)}
                         </option>
                       ))}
-                    </select>
-                  </div>
-                  <div className="grid gap-1.5">
-                    <Label htmlFor={id("start")}>Od</Label>
+                    </Select>
+                  </Field>
+                  <Field
+                    label="Od"
+                    htmlFor={id("start")}
+                    error={
+                      rowErrors?.startDate === undefined ? undefined : "Podaj datę początku okresu."
+                    }
+                  >
                     <Input
                       id={id("start")}
                       type="date"
                       aria-invalid={rowErrors?.startDate !== undefined}
                       {...form.register(`periods.${index}.startDate`)}
                     />
-                  </div>
-                  <div className="grid gap-1.5">
-                    <Label htmlFor={id("end")}>Do (puste = bezterminowo)</Label>
+                  </Field>
+                  <Field
+                    label="Do (puste = bezterminowo)"
+                    htmlFor={id("end")}
+                    error={
+                      rowErrors?.endDate === undefined
+                        ? undefined
+                        : "Podaj poprawną datę końca albo zostaw pole puste."
+                    }
+                  >
                     <Input
                       id={id("end")}
                       type="date"
                       aria-invalid={rowErrors?.endDate !== undefined}
                       {...form.register(`periods.${index}.endDate`)}
                     />
-                  </div>
+                  </Field>
                   {isMalyZusPlus ? (
-                    <div className="grid gap-1.5">
-                      <Label htmlFor={id("base")}>Podstawa Mały ZUS Plus (PLN)</Label>
+                    <Field
+                      label="Podstawa Mały ZUS Plus (PLN)"
+                      htmlFor={id("base")}
+                      error={
+                        rowErrors?.customSocialBasePln === undefined
+                          ? undefined
+                          : "Podaj miesięczną podstawę Małego ZUS Plus w złotych, większą od zera."
+                      }
+                    >
                       <Input
                         id={id("base")}
-                        className="font-mono"
+                        className="figure"
+                        inputMode="decimal"
                         placeholder="2500,00"
                         aria-invalid={rowErrors?.customSocialBasePln !== undefined}
                         {...form.register(`periods.${index}.customSocialBasePln`)}
                       />
-                    </div>
-                  ) : (
-                    <div />
-                  )}
-                  <Button type="button" variant="ghost" size="sm" onClick={() => remove(index)}>
-                    Usuń
-                  </Button>
+                    </Field>
+                  ) : undefined}
                 </div>
 
                 <Controller
                   control={form.control}
                   name={`periods.${index}.voluntarySickness`}
                   render={({ field: checkbox }) => (
-                    <label className="flex items-center gap-2 text-sm">
+                    <label className="flex cursor-pointer items-center gap-2.5 text-sm">
                       <Checkbox
                         checked={checkbox.value}
                         onCheckedChange={(checked) => checkbox.onChange(checked === true)}
@@ -238,25 +268,6 @@ export const ZusPeriodsEditor = ({ initial }: { readonly initial: ReadonlyArray<
                   )}
                 />
 
-                <FieldError
-                  message={
-                    rowErrors?.startDate === undefined ? undefined : "Podaj datę początku okresu."
-                  }
-                />
-                <FieldError
-                  message={
-                    rowErrors?.endDate === undefined
-                      ? undefined
-                      : "Podaj poprawną datę końca albo zostaw pole puste."
-                  }
-                />
-                <FieldError
-                  message={
-                    rowErrors?.customSocialBasePln === undefined
-                      ? undefined
-                      : "Podaj miesięczną podstawę Małego ZUS Plus w złotych, większą od zera."
-                  }
-                />
                 <FieldError
                   message={
                     rowErrors?.message === undefined
@@ -270,28 +281,21 @@ export const ZusPeriodsEditor = ({ initial }: { readonly initial: ReadonlyArray<
         </ol>
       )}
 
-      <div>
+      {failure === undefined ? undefined : <Notice tone="error">{failure}</Notice>}
+      {savedNotice ? <Notice tone="success">Okresy ZUS zostały zapisane.</Notice> : undefined}
+
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <Button
           type="button"
-          variant="outline"
-          size="sm"
+          variant="secondary"
           onClick={() => {
             setSavedNotice(false);
             append({ ...EMPTY_ROW });
           }}
         >
+          <PlusIcon aria-hidden="true" />
           Dodaj okres
         </Button>
-      </div>
-
-      <FieldError message={failure} />
-      {savedNotice ? (
-        <p className="rounded-md border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-sm">
-          Okresy ZUS zostały zapisane.
-        </p>
-      ) : undefined}
-
-      <div className="flex justify-end">
         <Button type="submit" disabled={isSubmitting || saveState.waiting}>
           {isSubmitting || saveState.waiting ? "Zapisywanie…" : "Zapisz okresy ZUS"}
         </Button>

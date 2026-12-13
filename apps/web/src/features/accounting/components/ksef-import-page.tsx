@@ -16,6 +16,7 @@ import type {
 import { IsoDate, LUMP_SUM_RATES } from "@ksiega/domain/accounting/money";
 import type { LumpSumRate } from "@ksiega/domain/accounting/money";
 import { EntryNotes, ForeignCurrencyBasis } from "@ksiega/domain/accounting/revenue-entry";
+import { Badge } from "@ksiega/ui/components/badge";
 import { Button } from "@ksiega/ui/components/button";
 import {
   Card,
@@ -25,22 +26,32 @@ import {
   CardTitle,
 } from "@ksiega/ui/components/card";
 import { Checkbox } from "@ksiega/ui/components/checkbox";
+import { ConfirmDialog } from "@ksiega/ui/components/confirm-dialog";
+import { Field } from "@ksiega/ui/components/field";
 import { Input } from "@ksiega/ui/components/input";
-import { Label } from "@ksiega/ui/components/label";
+import { Select } from "@ksiega/ui/components/select";
+import { Skeleton } from "@ksiega/ui/components/skeleton";
+import { Table, TableCell, TableHead, TableHeader, TableRow } from "@ksiega/ui/components/table";
 import { Exit, Option } from "effect";
 import { AsyncResult } from "effect/reactivity";
+import { CloudDownloadIcon, FileTextIcon, KeyRoundIcon } from "lucide-react";
 import { useState } from "react";
 import type { FormEvent } from "react";
 
+import { EmptyState } from "../../../shared/feedback/empty-state.tsx";
+import { Notice } from "../../../shared/feedback/notice.tsx";
 import { useSelectedTaxYear } from "../api/selected-tax-year.ts";
 import {
   accountingFailureMessage,
+  formatDatePl,
   formatForeignMinor,
   formatLumpSumRate,
   formatPlnGrosze,
   formatRateScaled,
   todayIsoDate,
 } from "./accounting-format.ts";
+import { AccountingPage } from "./accounting-page.tsx";
+import { IconBubble } from "./stat-card.tsx";
 
 const KSEF_ENVIRONMENTS: ReadonlyArray<{
   readonly value: KsefEnvironment;
@@ -69,6 +80,7 @@ export const KsefImportPage = () => {
   const [token, setToken] = useState("");
   const [dateFrom, setDateFrom] = useState<string>(`${String(year)}-01-01`);
   const [dateTo, setDateTo] = useState<string>(todayIsoDate());
+  const [fetched, setFetched] = useState(false);
   const [staged, setStaged] = useState<ReadonlyArray<KsefStagedInvoice>>([]);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [bookedInSession, setBookedInSession] = useState<ReadonlySet<string>>(new Set());
@@ -101,17 +113,18 @@ export const KsefImportPage = () => {
 
     if (Exit.isSuccess(exit)) {
       setStaged(exit.value);
+      setFetched(true);
 
-      const unbooked = new Set<string>();
+      const unbookedNumbers = new Set<string>();
       const initialRates = new Map<string, LumpSumRate>();
 
       for (const invoice of exit.value) {
-        if (!invoice.alreadyBooked) unbooked.add(invoice.ksefNumber);
+        if (!invoice.alreadyBooked) unbookedNumbers.add(invoice.ksefNumber);
 
         initialRates.set(invoice.ksefNumber, defaultRate);
       }
 
-      setSelected(unbooked);
+      setSelected(unbookedNumbers);
       setRatesByKsef(initialRates);
     }
   };
@@ -179,174 +192,234 @@ export const KsefImportPage = () => {
     }
   };
 
+  const isBooked = (invoice: KsefStagedInvoice): boolean =>
+    invoice.alreadyBooked || bookedInSession.has(invoice.ksefNumber);
+
+  const unbooked = staged.filter((invoice) => !isBooked(invoice));
+  const picked = unbooked.filter((invoice) => selected.has(invoice.ksefNumber));
+  const pickedTotalGrosze = picked.reduce((sum, item) => sum + item.suggestedAmountPlnGrosze, 0);
+  const allPicked = unbooked.length > 0 && picked.length === unbooked.length;
+
   const saveFailure = accountingFailureMessage(saveState);
   const fetchFailure = accountingFailureMessage(fetchState);
   const importFailure = accountingFailureMessage(importState);
+  const connection = overview?.connection ?? null;
+
+  const tokenForm = (
+    <form onSubmit={handleSaveConnection} className="grid gap-4">
+      <Field label="Środowisko KSeF 2.0" htmlFor="ksef-env">
+        <Select
+          id="ksef-env"
+          value={environment}
+          onChange={(event) => {
+            const found = KSEF_ENVIRONMENTS.find((item) => item.value === event.target.value);
+
+            if (found !== undefined) setEnvironment(found.value);
+          }}
+        >
+          {KSEF_ENVIRONMENTS.map((item) => (
+            <option key={item.value} value={item.value}>
+              {item.label}
+            </option>
+          ))}
+        </Select>
+      </Field>
+      <Field label="Token KSeF (z Aplikacji Podatnika KSeF 2.0)" htmlFor="ksef-token">
+        <Input
+          id="ksef-token"
+          type="password"
+          autoComplete="off"
+          placeholder="Wklej token KSeF…"
+          value={token}
+          onChange={(event) => setToken(event.target.value)}
+          required
+        />
+      </Field>
+      <Button type="submit" disabled={saveState.waiting || token.trim().length < 8}>
+        {saveState.waiting ? "Zapisywanie…" : "Zapisz token KSeF"}
+      </Button>
+    </form>
+  );
 
   return (
-    <div className="grid gap-6">
-      <Card>
-        <CardHeader>
-          <CardTitle>Połączenie z KSeF 2.0</CardTitle>
-          <CardDescription>
-            Token autoryzacyjny z uprawnieniem InvoiceRead jest szyfrowany w bazie danych
-            (AES-256-GCM) i nigdy nie wraca w postaci jawnej.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="grid gap-4">
-          {overview !== undefined && !overview.encryptionConfigured ? (
-            <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-sm">
-              Brak zmiennej <code className="font-mono">KSEF_ENCRYPTION_KEY</code> w środowisku API.
-              Wygeneruj klucz poleceniem <code className="font-mono">openssl rand -base64 32</code>{" "}
-              i dodaj go do <code className="font-mono">.env.local</code> lub sekretów Cloudflare
-              Worker.
+    <AccountingPage
+      title="Import z KSeF"
+      description="Pobiera faktury sprzedażowe (Subject1, FA(3)), odczytuje datę sprzedaży P_6 i przelicza waluty obce po kursie NBP z dnia D-1."
+    >
+      <div className="grid gap-5 xl:grid-cols-12">
+        <Card className="self-start xl:col-span-4">
+          <CardHeader className="flex items-start gap-3">
+            <IconBubble icon={KeyRoundIcon} />
+            <div className="grid gap-1.5">
+              <CardTitle>Połączenie z KSeF 2.0</CardTitle>
+              <CardDescription>
+                Token autoryzacyjny z uprawnieniem InvoiceRead jest szyfrowany w bazie danych
+                (AES-256-GCM) i nigdy nie wraca w postaci jawnej.
+              </CardDescription>
             </div>
-          ) : undefined}
+          </CardHeader>
+          <CardContent className="grid gap-4">
+            {overview === undefined ? (
+              <Skeleton className="h-24" />
+            ) : (
+              <>
+                {overview.encryptionConfigured ? undefined : (
+                  <Notice tone="warning">
+                    Brak zmiennej <code className="font-mono text-[13px]">KSEF_ENCRYPTION_KEY</code>{" "}
+                    w środowisku API. Wygeneruj klucz poleceniem{" "}
+                    <code className="font-mono text-[13px]">openssl rand -base64 32</code> i dodaj
+                    go do <code className="font-mono text-[13px]">.env.local</code> lub sekretów
+                    Cloudflare Worker.
+                  </Notice>
+                )}
 
-          {overview?.connection === null || overview === undefined ? undefined : (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-muted/40 px-4 py-3 text-sm">
-              <div>
-                Aktywne połączenie:{" "}
-                <strong className="uppercase">{overview.connection.environment}</strong> · token{" "}
-                <code className="font-mono">••••{overview.connection.tokenHint}</code>
-              </div>
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={removeState.waiting}
-                onClick={() => void removeConn()}
-              >
-                Usuń token
+                {connection === null ? (
+                  <>
+                    <div>
+                      <Badge>Brak połączenia</Badge>
+                    </div>
+                    {tokenForm}
+                  </>
+                ) : (
+                  <>
+                    <div className="grid gap-3 rounded-2xl bg-success-soft p-4">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <Badge tone="success" className="bg-card">
+                          Połączono
+                        </Badge>
+                        <ConfirmDialog
+                          trigger={
+                            <Button variant="outline" size="sm" disabled={removeState.waiting}>
+                              Usuń token
+                            </Button>
+                          }
+                          title="Usunąć token KSeF?"
+                          description="Import faktur z KSeF przestanie działać do czasu zapisania nowego tokenu. Wpisy już zaksięgowane w ewidencji zostają."
+                          confirmLabel="Usuń token"
+                          cancelLabel="Anuluj"
+                          onConfirm={() => void removeConn()}
+                        />
+                      </div>
+                      <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
+                        <dt className="text-muted-foreground">Środowisko</dt>
+                        <dd className="font-semibold uppercase">{connection.environment}</dd>
+                        <dt className="text-muted-foreground">Token</dt>
+                        <dd className="font-mono">••••{connection.tokenHint}</dd>
+                      </dl>
+                    </div>
+                    <details className="rounded-2xl border px-4 py-3 [&[open]>summary]:mb-4">
+                      <summary className="cursor-pointer text-sm font-medium">Zmień token</summary>
+                      {tokenForm}
+                    </details>
+                  </>
+                )}
+
+                {saveFailure === undefined ? undefined : (
+                  <Notice tone="error">{saveFailure}</Notice>
+                )}
+              </>
+            )}
+          </CardContent>
+        </Card>
+
+        <Card className="xl:col-span-8">
+          <CardHeader className="flex items-start gap-3">
+            <IconBubble icon={FileTextIcon} />
+            <div className="grid gap-1.5">
+              <CardTitle>Faktury sprzedażowe</CardTitle>
+              <CardDescription>
+                Wybierz zakres dat wystawienia, pobierz faktury, przypisz stawki ryczałtu i
+                zaksięguj wybrane. Faktury obecne już w ewidencji są pomijane.
+              </CardDescription>
+            </div>
+          </CardHeader>
+          <CardContent className="grid gap-4">
+            <form
+              onSubmit={handleFetch}
+              className="grid gap-4 sm:grid-cols-[1fr_1fr_auto] sm:items-end"
+            >
+              <Field label="Data wystawienia od" htmlFor="ksef-from">
+                <Input
+                  id="ksef-from"
+                  type="date"
+                  value={dateFrom}
+                  onChange={(event) => setDateFrom(event.target.value)}
+                  required
+                />
+              </Field>
+              <Field label="Data wystawienia do" htmlFor="ksef-to">
+                <Input
+                  id="ksef-to"
+                  type="date"
+                  value={dateTo}
+                  onChange={(event) => setDateTo(event.target.value)}
+                  required
+                />
+              </Field>
+              <Button type="submit" disabled={fetchState.waiting}>
+                <CloudDownloadIcon aria-hidden="true" />
+                {fetchState.waiting ? "Pobieranie z KSeF…" : "Pobierz faktury z KSeF"}
               </Button>
-            </div>
-          )}
+            </form>
 
-          <form onSubmit={handleSaveConnection} className="grid gap-3 sm:grid-cols-4 sm:items-end">
-            <div className="grid gap-1.5">
-              <Label htmlFor="ksef-env">Środowisko KSeF 2.0</Label>
-              <select
-                id="ksef-env"
-                value={environment}
-                onChange={(event) => {
-                  const chosen = KSEF_ENVIRONMENTS.find(
-                    (item) => item.value === event.target.value,
-                  );
+            {fetchFailure === undefined ? undefined : <Notice tone="error">{fetchFailure}</Notice>}
+            {importFailure === undefined ? undefined : (
+              <Notice tone="error">{importFailure}</Notice>
+            )}
+            {importSummary === undefined ? undefined : (
+              <Notice tone="success">{importSummary}</Notice>
+            )}
+          </CardContent>
 
-                  if (chosen !== undefined) setEnvironment(chosen.value);
-                }}
-                className="h-9 rounded-md border bg-background px-2.5 text-sm"
-              >
-                {KSEF_ENVIRONMENTS.map((item) => (
-                  <option key={item.value} value={item.value}>
-                    {item.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="grid gap-1.5 sm:col-span-2">
-              <Label htmlFor="ksef-token">Token KSeF (z Aplikacji Podatnika KSeF 2.0)</Label>
-              <Input
-                id="ksef-token"
-                type="password"
-                autoComplete="off"
-                placeholder="Wklej token KSeF…"
-                value={token}
-                onChange={(event) => setToken(event.target.value)}
-                required
-              />
-            </div>
-            <Button type="submit" disabled={saveState.waiting || token.trim().length < 8}>
-              {saveState.waiting ? "Zapisywanie…" : "Zapisz token KSeF"}
-            </Button>
-          </form>
-
-          {saveFailure === undefined ? undefined : (
-            <p role="alert" className="text-sm text-destructive">
-              {saveFailure}
+          {!fetched ? (
+            <EmptyState icon={CloudDownloadIcon} title="Nie pobrano jeszcze faktur">
+              {overview !== undefined && connection === null
+                ? "Najpierw zapisz token KSeF w karcie połączenia. Potem wybierz zakres dat i pobierz faktury."
+                : "Wybierz zakres dat wystawienia i pobierz faktury. Nic nie trafi do ewidencji, dopóki nie zaksięgujesz wybranych pozycji."}
+            </EmptyState>
+          ) : staged.length === 0 ? (
+            <p className="px-6 text-sm text-muted-foreground">
+              KSeF nie zwrócił żadnych faktur sprzedażowych w tym zakresie dat.
             </p>
-          )}
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>Pobierz faktury sprzedażowe (Subject1)</CardTitle>
-          <CardDescription>
-            Pobiera metadane oraz dokumenty FA(3) w wybranym zakresie dat, automatycznie odczytuje
-            datę sprzedaży (P_6) i przelicza waluty obce po kursie NBP (D-1).
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="grid gap-4">
-          <form onSubmit={handleFetch} className="grid gap-3 sm:grid-cols-3 sm:items-end">
-            <div className="grid gap-1.5">
-              <Label htmlFor="ksef-from">Data wystawienia od</Label>
-              <Input
-                id="ksef-from"
-                type="date"
-                value={dateFrom}
-                onChange={(event) => setDateFrom(event.target.value)}
-                required
-              />
-            </div>
-            <div className="grid gap-1.5">
-              <Label htmlFor="ksef-to">Data wystawienia do</Label>
-              <Input
-                id="ksef-to"
-                type="date"
-                value={dateTo}
-                onChange={(event) => setDateTo(event.target.value)}
-                required
-              />
-            </div>
-            <Button type="submit" disabled={fetchState.waiting}>
-              {fetchState.waiting ? "Pobieranie z KSeF…" : "Pobierz faktury z KSeF"}
-            </Button>
-          </form>
-
-          {fetchFailure === undefined ? undefined : (
-            <p role="alert" className="text-sm text-destructive">
-              {fetchFailure}
-            </p>
-          )}
-          {importFailure === undefined ? undefined : (
-            <p role="alert" className="text-sm text-destructive">
-              {importFailure}
-            </p>
-          )}
-          {importSummary === undefined ? undefined : (
-            <p className="rounded-md border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-sm">
-              {importSummary}
-            </p>
-          )}
-
-          {staged.length > 0 ? (
-            <div className="grid gap-3">
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-sm">
-                  <thead>
-                    <tr className="border-b text-xs text-muted-foreground">
-                      <th className="px-2 py-2">Wybór</th>
-                      <th className="px-2 py-2">Faktura / Nr KSeF</th>
-                      <th className="px-2 py-2">Data przychodu</th>
-                      <th className="px-2 py-2">Kontrahent</th>
-                      <th className="px-2 py-2 text-right">Kwota PLN</th>
-                      <th className="px-2 py-2">Stawka</th>
-                      <th className="px-2 py-2">Status</th>
+          ) : (
+            <>
+              <CardContent className="px-0">
+                <Table>
+                  <TableHead>
+                    <tr>
+                      <TableHeader>
+                        <Checkbox
+                          checked={allPicked}
+                          disabled={unbooked.length === 0}
+                          onCheckedChange={(checked) =>
+                            setSelected(
+                              checked === true
+                                ? new Set(unbooked.map((invoice) => invoice.ksefNumber))
+                                : new Set(),
+                            )
+                          }
+                          aria-label="Zaznacz wszystkie nowe faktury"
+                          className="align-middle"
+                        />
+                      </TableHeader>
+                      <TableHeader>Faktura / Nr KSeF</TableHeader>
+                      <TableHeader>Data przychodu</TableHeader>
+                      <TableHeader>Kontrahent</TableHeader>
+                      <TableHeader numeric>Kwota PLN</TableHeader>
+                      <TableHeader>Stawka</TableHeader>
+                      <TableHeader>Status</TableHeader>
                     </tr>
-                  </thead>
+                  </TableHead>
                   <tbody>
                     {staged.map((invoice) => {
-                      const isBooked =
-                        invoice.alreadyBooked || bookedInSession.has(invoice.ksefNumber);
-
-                      const isChecked = !isBooked && selected.has(invoice.ksefNumber);
+                      const booked = isBooked(invoice);
 
                       return (
-                        <tr key={invoice.ksefNumber} className="border-t align-top">
-                          <td className="px-2 py-2">
+                        <TableRow key={invoice.ksefNumber}>
+                          <TableCell>
                             <Checkbox
-                              checked={isChecked}
-                              disabled={isBooked}
+                              checked={!booked && selected.has(invoice.ksefNumber)}
+                              disabled={booked}
                               onCheckedChange={(checked) => {
                                 const next = new Set(selected);
 
@@ -360,96 +433,107 @@ export const KsefImportPage = () => {
                               }}
                               aria-label={`Wybierz fakturę ${invoice.invoiceNumber}`}
                             />
-                          </td>
-                          <td className="px-2 py-2">
+                          </TableCell>
+                          <TableCell>
                             <div className="font-medium">{invoice.invoiceNumber}</div>
-                            <div className="font-mono text-[11px] text-muted-foreground">
+                            <div className="mt-0.5 font-mono text-[11px] break-all text-muted-foreground">
                               {invoice.ksefNumber}
                             </div>
                             {invoice.lines.length > 0 ? (
-                              <div className="mt-1 text-xs text-muted-foreground">
+                              <div className="mt-1 max-w-72 text-xs text-muted-foreground">
                                 {invoice.lines.map((line) => line.name).join(" · ")}
                               </div>
                             ) : undefined}
-                          </td>
-                          <td className="px-2 py-2 font-mono text-xs">{invoice.revenueDate}</td>
-                          <td className="px-2 py-2 text-xs">
+                          </TableCell>
+                          <TableCell className="figure whitespace-nowrap">
+                            {formatDatePl(invoice.revenueDate)}
+                          </TableCell>
+                          <TableCell className="text-[13px]">
                             <div>{invoice.counterpartyName ?? "—"}</div>
-                            <div className="font-mono text-[11px] text-muted-foreground">
+                            <div className="mt-0.5 font-mono text-[11px] text-muted-foreground">
                               {invoice.counterpartyTaxId === null
                                 ? "—"
                                 : `${invoice.counterpartyCountryCode ?? ""} ${invoice.counterpartyTaxId}`.trim()}
                             </div>
-                          </td>
-                          <td className="px-2 py-2 text-right font-mono text-xs tabular-nums">
+                          </TableCell>
+                          <TableCell numeric>
                             <div className="font-semibold">
                               {formatPlnGrosze(invoice.suggestedAmountPlnGrosze)}
                             </div>
                             {invoice.currency !== "PLN" ? (
-                              <div className="text-[11px] text-muted-foreground">
+                              <div className="mt-0.5 text-[11px] tracking-normal text-muted-foreground">
                                 {formatForeignMinor(invoice.netMinor, invoice.currency)}
                                 {invoice.exchangeRateScaled !== null
                                   ? ` × ${formatRateScaled(invoice.exchangeRateScaled)}`
                                   : " (brak kursu NBP)"}
                               </div>
                             ) : undefined}
-                          </td>
-                          <td className="px-2 py-2">
-                            <select
-                              disabled={isBooked}
-                              value={ratesByKsef.get(invoice.ksefNumber) ?? defaultRate}
-                              onChange={(event) => {
-                                const chosen = LUMP_SUM_RATES.find(
-                                  (rate) => rate === event.target.value,
-                                );
+                          </TableCell>
+                          <TableCell className="py-2.5">
+                            <div className="w-24">
+                              <Select
+                                disabled={booked}
+                                aria-label={`Stawka ryczałtu dla faktury ${invoice.invoiceNumber}`}
+                                value={ratesByKsef.get(invoice.ksefNumber) ?? defaultRate}
+                                onChange={(event) => {
+                                  const found = LUMP_SUM_RATES.find(
+                                    (rate) => rate === event.target.value,
+                                  );
 
-                                if (chosen !== undefined) {
-                                  const next = new Map(ratesByKsef);
+                                  if (found !== undefined) {
+                                    const next = new Map(ratesByKsef);
 
-                                  next.set(invoice.ksefNumber, chosen);
-                                  setRatesByKsef(next);
-                                }
-                              }}
-                              className="h-8 rounded-md border bg-background px-2 font-mono text-xs"
-                            >
-                              {LUMP_SUM_RATES.map((rate) => (
-                                <option key={rate} value={rate}>
-                                  {formatLumpSumRate(rate)}
-                                </option>
-                              ))}
-                            </select>
-                          </td>
-                          <td className="px-2 py-2 text-xs">
-                            {isBooked ? (
-                              <span className="text-emerald-700 dark:text-emerald-400">
-                                W ewidencji
-                              </span>
+                                    next.set(invoice.ksefNumber, found);
+                                    setRatesByKsef(next);
+                                  }
+                                }}
+                                className="h-9"
+                              >
+                                {LUMP_SUM_RATES.map((rate) => (
+                                  <option key={rate} value={rate}>
+                                    {formatLumpSumRate(rate)}
+                                  </option>
+                                ))}
+                              </Select>
+                            </div>
+                          </TableCell>
+                          <TableCell>
+                            {booked ? (
+                              <Badge tone="success">W ewidencji</Badge>
                             ) : (
-                              <span className="text-muted-foreground">Nowa</span>
+                              <Badge tone="brand">Nowa</Badge>
                             )}
-                          </td>
-                        </tr>
+                          </TableCell>
+                        </TableRow>
                       );
                     })}
                   </tbody>
-                </table>
-              </div>
+                </Table>
+              </CardContent>
 
-              <div className="flex justify-end">
-                <Button
-                  type="button"
-                  disabled={importState.waiting || selected.size === 0}
-                  onClick={handleImport}
-                >
-                  {importState.waiting
-                    ? "Księgowanie…"
-                    : `Zaksięguj wybrane (${String(selected.size)})`}
-                </Button>
-              </div>
-            </div>
-          ) : undefined}
-        </CardContent>
-      </Card>
-    </div>
+              <CardContent>
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-secondary px-4 py-3">
+                  <p className="text-sm">
+                    Wybrano <strong>{picked.length}</strong> z {unbooked.length} nowych ·{" "}
+                    <span className="figure font-semibold">
+                      {formatPlnGrosze(pickedTotalGrosze)}
+                    </span>
+                  </p>
+                  <Button
+                    type="button"
+                    disabled={importState.waiting || selected.size === 0}
+                    onClick={handleImport}
+                  >
+                    {importState.waiting
+                      ? "Księgowanie…"
+                      : `Zaksięguj wybrane (${String(selected.size)})`}
+                  </Button>
+                </div>
+              </CardContent>
+            </>
+          )}
+        </Card>
+      </div>
+    </AccountingPage>
   );
 };

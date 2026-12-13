@@ -32,24 +32,54 @@ import {
   CardTitle,
 } from "@ksiega/ui/components/card";
 import { Checkbox } from "@ksiega/ui/components/checkbox";
+import { Field } from "@ksiega/ui/components/field";
 import { Input } from "@ksiega/ui/components/input";
-import { Label } from "@ksiega/ui/components/label";
+import { Select } from "@ksiega/ui/components/select";
+import { Skeleton } from "@ksiega/ui/components/skeleton";
 import { Exit, Option } from "effect";
 import { AsyncResult } from "effect/reactivity";
+import { CalculatorIcon, UserRoundIcon } from "lucide-react";
 import { useState } from "react";
-import type { FormEvent } from "react";
+import type { FormEvent, ReactNode } from "react";
 
+import { Notice } from "../../../shared/feedback/notice.tsx";
 import {
   accountingFailureMessage,
   formatLumpSumRate,
   healthCalcMethodLabel,
   settlementPeriodLabel,
 } from "./accounting-format.ts";
+import { AccountingPage } from "./accounting-page.tsx";
+import { IconBubble } from "./stat-card.tsx";
 import { ZusPeriodsCard } from "./zus-periods-card.tsx";
 
 const SETTLEMENT_PERIODS: ReadonlyArray<SettlementPeriod> = ["monthly", "quarterly"];
 
 const HEALTH_METHODS: ReadonlyArray<HealthCalcMethod> = ["progressive", "simplified"];
+
+const OptionRow = ({
+  title,
+  children,
+  checked,
+  onCheckedChange,
+}: {
+  readonly title: string;
+  readonly children: ReactNode;
+  readonly checked: boolean;
+  readonly onCheckedChange: (checked: boolean) => void;
+}) => (
+  <label className="flex cursor-pointer items-start gap-3 rounded-2xl border p-4 transition-colors hover:border-foreground/30 has-[[data-state=checked]]:border-foreground/40">
+    <Checkbox
+      className="mt-0.5"
+      checked={checked}
+      onCheckedChange={(state) => onCheckedChange(state === true)}
+    />
+    <span className="grid gap-1">
+      <span className="text-sm leading-tight font-medium">{title}</span>
+      <span className="text-[13px] leading-relaxed text-muted-foreground">{children}</span>
+    </span>
+  </label>
+);
 
 const TaxpayerProfileForm = ({ initial }: { readonly initial: TaxpayerProfile | null }) => {
   const [nip, setNip] = useState<string>(initial?.nip ?? "");
@@ -177,52 +207,58 @@ const TaxpayerProfileForm = ({ initial }: { readonly initial: TaxpayerProfile | 
   };
 
   const failure = accountingFailureMessage(saveState);
+  const selectedOffice = TAX_OFFICES.find((office) => office.code === taxOfficeCode);
+
+  const officeOptions =
+    selectedOffice === undefined || filteredOffices.includes(selectedOffice)
+      ? filteredOffices
+      : [selectedOffice, ...filteredOffices];
 
   return (
-    <form onSubmit={handleSubmit} className="grid gap-6">
+    <form onSubmit={handleSubmit} className="grid gap-5">
       <Card>
-        <CardHeader>
-          <CardTitle>Dane podatnika (Podmiot1 w JPK_EWP(4) i kontekst KSeF)</CardTitle>
-          <CardDescription>
-            Wymagane do generowania pliku JPK_EWP(4) oraz uwierzytelniania w KSeF 2.0.
-          </CardDescription>
+        <CardHeader className="flex items-start gap-3">
+          <IconBubble icon={UserRoundIcon} />
+          <div className="grid gap-1.5">
+            <CardTitle>Dane podatnika</CardTitle>
+            <CardDescription>
+              Podmiot1 w JPK_EWP(4) i kontekst KSeF. Wymagane do generowania pliku JPK_EWP(4) oraz
+              uwierzytelniania w KSeF 2.0.
+            </CardDescription>
+          </div>
         </CardHeader>
-        <CardContent className="grid gap-4">
-          <div className="grid gap-3 sm:grid-cols-3">
-            <div className="grid gap-1.5">
-              <Label htmlFor="prof-nip">NIP (10 cyfr)</Label>
+        <CardContent className="grid gap-5">
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <Field label="NIP (10 cyfr)" htmlFor="prof-nip">
               <Input
                 id="prof-nip"
                 className="font-mono"
+                inputMode="numeric"
                 placeholder="5261040828"
                 value={nip}
                 onChange={(event) => setNip(event.target.value)}
                 required
               />
-            </div>
-            <div className="grid gap-1.5">
-              <Label htmlFor="prof-first">Pierwsze imię</Label>
+            </Field>
+            <Field label="Pierwsze imię" htmlFor="prof-first">
               <Input
                 id="prof-first"
+                autoComplete="given-name"
                 value={firstName}
                 onChange={(event) => setFirstName(event.target.value)}
                 required
               />
-            </div>
-            <div className="grid gap-1.5">
-              <Label htmlFor="prof-last">Nazwisko</Label>
+            </Field>
+            <Field label="Nazwisko" htmlFor="prof-last">
               <Input
                 id="prof-last"
+                autoComplete="family-name"
                 value={lastName}
                 onChange={(event) => setLastName(event.target.value)}
                 required
               />
-            </div>
-          </div>
-
-          <div className="grid gap-3 sm:grid-cols-3">
-            <div className="grid gap-1.5">
-              <Label htmlFor="prof-birth">Data urodzenia</Label>
+            </Field>
+            <Field label="Data urodzenia" htmlFor="prof-birth">
               <Input
                 id="prof-birth"
                 type="date"
@@ -230,66 +266,78 @@ const TaxpayerProfileForm = ({ initial }: { readonly initial: TaxpayerProfile | 
                 onChange={(event) => setBirthDate(event.target.value)}
                 required
               />
-            </div>
-            <div className="grid gap-1.5">
-              <Label htmlFor="prof-email">E-mail kontaktowy (opcjonalnie)</Label>
+            </Field>
+            <Field label="E-mail kontaktowy (opcjonalnie)" htmlFor="prof-email">
               <Input
                 id="prof-email"
                 type="email"
+                autoComplete="email"
                 value={email}
                 onChange={(event) => setEmail(event.target.value)}
               />
-            </div>
-            <div className="grid gap-1.5">
-              <Label htmlFor="prof-phone">Telefon (opcjonalnie)</Label>
+            </Field>
+            <Field label="Telefon (opcjonalnie)" htmlFor="prof-phone">
               <Input
                 id="prof-phone"
+                type="tel"
+                autoComplete="tel"
                 maxLength={16}
                 value={phone}
                 onChange={(event) => setPhone(event.target.value)}
               />
-            </div>
+            </Field>
           </div>
 
-          <div className="grid gap-2">
-            <Label htmlFor="prof-us-filter">Urząd skarbowy (KodUrzedu — słownik MF)</Label>
-            <div className="grid gap-2 sm:grid-cols-3">
+          <Field
+            label="Urząd skarbowy (KodUrzedu — słownik MF)"
+            htmlFor="prof-us-filter"
+            hint={
+              filteredOffices.length === 0
+                ? "Żaden urząd nie pasuje do filtra. Wybrany urząd pozostaje bez zmian."
+                : undefined
+            }
+          >
+            <div className="grid gap-3 sm:grid-cols-3">
               <Input
                 id="prof-us-filter"
+                type="search"
                 placeholder="Filtruj po nazwie lub kodzie (np. Warszawa, 1435)…"
                 value={officeFilter}
                 onChange={(event) => setOfficeFilter(event.target.value)}
               />
-              <select
-                aria-label="Urząd skarbowy"
-                value={taxOfficeCode}
-                onChange={(event) => setTaxOfficeCode(event.target.value)}
-                className="h-9 rounded-md border bg-background px-2.5 text-sm sm:col-span-2"
-              >
-                {filteredOffices.map((office) => (
-                  <option key={office.code} value={office.code}>
-                    {office.code} — {office.name}
-                  </option>
-                ))}
-              </select>
+              <div className="sm:col-span-2">
+                <Select
+                  aria-label="Urząd skarbowy"
+                  value={taxOfficeCode}
+                  onChange={(event) => setTaxOfficeCode(event.target.value)}
+                >
+                  {officeOptions.map((office) => (
+                    <option key={office.code} value={office.code}>
+                      {office.code} — {office.name}
+                    </option>
+                  ))}
+                </Select>
+              </div>
             </div>
-          </div>
+          </Field>
         </CardContent>
       </Card>
 
       <Card>
-        <CardHeader>
-          <CardTitle>Parametry ryczałtu i składek ZUS</CardTitle>
-          <CardDescription>
-            Wpływają na wyliczanie zaliczek, kwot przelewów ZUS, kwoty netto/brutto przy imporcie
-            KSeF oraz znacznik Kasowy_PIT. Rodzaj składek ZUS ustawiasz w okresach ZUS poniżej.
-          </CardDescription>
+        <CardHeader className="flex items-start gap-3">
+          <IconBubble icon={CalculatorIcon} />
+          <div className="grid gap-1.5">
+            <CardTitle>Ryczałt i składki</CardTitle>
+            <CardDescription>
+              Wpływają na wyliczanie zaliczek, kwot przelewów ZUS, kwoty netto/brutto przy imporcie
+              KSeF oraz znacznik Kasowy_PIT. Rodzaj składek ZUS ustawiasz w okresach ZUS poniżej.
+            </CardDescription>
+          </div>
         </CardHeader>
-        <CardContent className="grid gap-4">
-          <div className="grid gap-3 sm:grid-cols-3">
-            <div className="grid gap-1.5">
-              <Label htmlFor="prof-period">Rozliczanie ryczałtu</Label>
-              <select
+        <CardContent className="grid gap-5">
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <Field label="Rozliczanie ryczałtu" htmlFor="prof-period">
+              <Select
                 id="prof-period"
                 value={settlementPeriod}
                 onChange={(event) => {
@@ -297,19 +345,16 @@ const TaxpayerProfileForm = ({ initial }: { readonly initial: TaxpayerProfile | 
 
                   if (found !== undefined) setSettlementPeriod(found);
                 }}
-                className="h-9 rounded-md border bg-background px-2.5 text-sm"
               >
                 {SETTLEMENT_PERIODS.map((period) => (
                   <option key={period} value={period}>
                     {settlementPeriodLabel(period)}
                   </option>
                 ))}
-              </select>
-            </div>
-
-            <div className="grid gap-1.5">
-              <Label htmlFor="prof-default-rate">Domyślna stawka ryczałtu</Label>
-              <select
+              </Select>
+            </Field>
+            <Field label="Domyślna stawka ryczałtu" htmlFor="prof-default-rate">
+              <Select
                 id="prof-default-rate"
                 value={defaultRate}
                 onChange={(event) => {
@@ -317,31 +362,29 @@ const TaxpayerProfileForm = ({ initial }: { readonly initial: TaxpayerProfile | 
 
                   if (found !== undefined) setDefaultRate(found);
                 }}
-                className="h-9 rounded-md border bg-background px-2.5 font-mono text-sm"
               >
                 {LUMP_SUM_RATES.map((rate) => (
                   <option key={rate} value={rate}>
                     {formatLumpSumRate(rate)}
                   </option>
                 ))}
-              </select>
-            </div>
-
-            <div className="grid gap-1.5">
-              <Label htmlFor="prof-accident">Stopa wypadkowa (%)</Label>
+              </Select>
+            </Field>
+            <Field label="Stopa wypadkowa (%)" htmlFor="prof-accident" hint="Od 0,67% do 3,33%.">
               <Input
                 id="prof-accident"
-                className="font-mono"
+                className="figure"
+                inputMode="decimal"
                 value={accidentPercent}
                 onChange={(event) => setAccidentPercent(event.target.value)}
               />
-            </div>
-          </div>
-
-          <div className="grid gap-3 sm:grid-cols-3">
-            <div className="grid gap-1.5">
-              <Label htmlFor="prof-health-method">Sposób opłacania składki zdrowotnej</Label>
-              <select
+            </Field>
+            <Field
+              label="Sposób opłacania składki zdrowotnej"
+              htmlFor="prof-health-method"
+              className={healthCalcMethod === "simplified" ? undefined : "sm:col-span-2"}
+            >
+              <Select
                 id="prof-health-method"
                 value={healthCalcMethod}
                 onChange={(event) => {
@@ -349,67 +392,49 @@ const TaxpayerProfileForm = ({ initial }: { readonly initial: TaxpayerProfile | 
 
                   if (found !== undefined) setHealthCalcMethod(found);
                 }}
-                className="h-9 rounded-md border bg-background px-2.5 text-sm"
               >
                 {HEALTH_METHODS.map((method) => (
                   <option key={method} value={method}>
                     {healthCalcMethodLabel(method)}
                   </option>
                 ))}
-              </select>
-            </div>
-
+              </Select>
+            </Field>
             {healthCalcMethod === "simplified" ? (
-              <div className="grid gap-1.5">
-                <Label htmlFor="prof-prior-rev">Przychód z poprzedniego roku (PLN)</Label>
+              <Field label="Przychód z poprzedniego roku (PLN)" htmlFor="prof-prior-rev">
                 <Input
                   id="prof-prior-rev"
-                  className="font-mono"
+                  className="figure"
+                  inputMode="decimal"
                   placeholder="150000,00"
                   value={priorYearRevenue}
                   onChange={(event) => setPriorYearRevenue(event.target.value)}
                 />
-              </div>
+              </Field>
             ) : undefined}
           </div>
 
-          <div className="flex flex-wrap gap-6 pt-1">
-            <label className="flex items-center gap-2 text-sm">
-              <Checkbox
-                checked={isVatPayer}
-                onCheckedChange={(checked) => setIsVatPayer(checked === true)}
-              />
-              Czynny podatnik VAT (przychód = netto z KSeF)
-            </label>
-            <label className="flex items-center gap-2 text-sm">
-              <Checkbox
-                checked={cashBasisPit}
-                onCheckedChange={(checked) => setCashBasisPit(checked === true)}
-              />
-              Kasowy PIT (znacznik Kasowy_PIT w JPK_EWP)
-            </label>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <OptionRow
+              title="Czynny podatnik VAT"
+              checked={isVatPayer}
+              onCheckedChange={setIsVatPayer}
+            >
+              Przychodem z faktury KSeF jest kwota netto. Bez zaznaczenia liczy się kwota brutto.
+            </OptionRow>
+            <OptionRow title="Kasowy PIT" checked={cashBasisPit} onCheckedChange={setCashBasisPit}>
+              Ustawia znacznik Kasowy_PIT w pliku JPK_EWP.
+            </OptionRow>
           </div>
         </CardContent>
       </Card>
 
-      {validationError === undefined ? undefined : (
-        <p role="alert" className="text-sm text-destructive">
-          {validationError}
-        </p>
-      )}
-      {failure === undefined ? undefined : (
-        <p role="alert" className="text-sm text-destructive">
-          {failure}
-        </p>
-      )}
-      {savedNotice ? (
-        <p className="rounded-md border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-sm">
-          Profil podatnika został zapisany.
-        </p>
-      ) : undefined}
+      {validationError === undefined ? undefined : <Notice tone="error">{validationError}</Notice>}
+      {failure === undefined ? undefined : <Notice tone="error">{failure}</Notice>}
+      {savedNotice ? <Notice tone="success">Profil podatnika został zapisany.</Notice> : undefined}
 
       <div className="flex justify-end">
-        <Button type="submit" disabled={saveState.waiting}>
+        <Button type="submit" size="lg" disabled={saveState.waiting}>
           {saveState.waiting ? "Zapisywanie…" : "Zapisz profil podatnika"}
         </Button>
       </div>
@@ -421,14 +446,23 @@ export const TaxpayerProfilePage = () => {
   const result = useAtomValue(taxpayerProfile);
   const profile = Option.getOrUndefined(AsyncResult.value(result));
 
-  if (profile === undefined) {
-    return <p className="text-sm text-muted-foreground">Wczytywanie profilu podatnika…</p>;
-  }
-
   return (
-    <div className="grid gap-6">
-      <TaxpayerProfileForm key={profile?.nip ?? "new"} initial={profile} />
-      <ZusPeriodsCard />
-    </div>
+    <AccountingPage
+      yearless
+      title="Profil podatnika"
+      description="Te dane trafiają do nagłówka JPK_EWP(4), sterują wyliczeniem ryczałtu i składek ZUS oraz importem z KSeF."
+    >
+      {profile === undefined ? (
+        <div className="grid gap-5" aria-busy="true">
+          <Skeleton className="h-80 rounded-3xl bg-card" />
+          <Skeleton className="h-72 rounded-3xl bg-card" />
+        </div>
+      ) : (
+        <>
+          <TaxpayerProfileForm key={profile?.nip ?? "new"} initial={profile} />
+          <ZusPeriodsCard />
+        </>
+      )}
+    </AccountingPage>
   );
 };
