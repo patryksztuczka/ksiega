@@ -18,7 +18,7 @@ export const AccountingPage = ({
   yearless = false,
   children,
 }: AccountingPageProps) => (
-  <div className="grid gap-6">
+  <div className="grid grid-cols-1 gap-6">
     <PageHeader title={title} description={description}>
       {actions}
       {yearless ? undefined : <YearSelect />}
