@@ -66,7 +66,7 @@ All lint config lives in the root `vite.config.ts` (`lint` block); Vite+ ignores
 
 ## Effect code: `@ksiega/effect/*`
 
-On `apps/api`, `apps/cli`, `apps/infra` and `packages/domain`.
+On `apps/api`, `apps/infra` and `packages/**`.
 
 | Rule                         | Flags                                                                                                              | Guide |
 | ---------------------------- | ------------------------------------------------------------------------------------------------------------------ | ----- |
@@ -101,11 +101,11 @@ No rule checks bounded concurrency or the reason for a detached fork ([09](09-co
 
 | Option                             | Value                                                                                                                                          |
 | ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| `run-only-in-entry-points` `allow` | `apps/api/src/server.ts`, `apps/cli/src/main.ts`, `**/vitest.global-setup.ts`                                                                  |
-| `layer-config-only-in-roots` roots | `apps/api/src/server.ts`, `apps/api/src/app.layer.ts`, `apps/infra/src/worker.ts`, `apps/cli/src/main.ts`, `apps/cli/src/commands/*.ts`        |
+| `run-only-in-entry-points` `allow` | `apps/api/src/server.ts`, `packages/database/src/migrate.ts`, `**/vitest.global-setup.ts`                                                      |
+| `layer-config-only-in-roots` roots | `apps/api/src/server.ts`, `apps/api/src/app.layer.ts`, `apps/infra/src/worker.ts`, `packages/database/src/migrate.ts`                          |
 | `module-boundaries`                | `sourceRoot: packages/core/src`, `indexOnly: packages/*/src/**`, `rootFiles: apps/*/src/*`                                                     |
 | `service-id-matches-path`          | prefix `ksiega/core`, `sourceRoot: packages/core/src`, extra root `packages/*/src` → `ksiega/*` (the folder name fills `*`), `idSource: class` |
-| `effectRules` override `files`     | `apps/api`, `apps/cli`, `apps/infra`, `packages/**`                                                                                            |
+| `effectRules` override `files`     | `apps/api`, `apps/infra`, `packages/**`                                                                                                        |
 | `tagged-error-naming`              | `filePattern: \.errors\.ts$`                                                                                                                   |
 
 Changing any of these, or turning a rule off, needs owner sign-off ([AGENTS.md](../../../../AGENTS.md)). A targeted `// oxlint-disable-next-line <rule> -- <reason>` is the escape hatch for one real boundary.

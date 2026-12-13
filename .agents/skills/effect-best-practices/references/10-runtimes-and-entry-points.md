@@ -6,7 +6,7 @@ An entry point is a file that starts the Effect runtime for a host: a server pro
 | ----------------- | ----------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
 | Node server       | `apps/api/src/server.ts`                                    | the api: HttpApi + RPC + MCP + better-auth, and the built SPA from `WEB_ROOT`, via `NodeRuntime.runMain` |
 | Cloudflare Worker | `apps/infra/src/worker.ts`                                  | the same api on the alternative host, and the built SPA as static assets                                 |
-| Node process      | `apps/cli/src/main.ts`                                      | `cli db migrate`, `cli openapi`, `cli health` via `NodeRuntime.runMain`                                  |
+| Node process      | `packages/database/src/migrate.ts`                          | applies SQL migrations via `NodeRuntime.runMain`                                                         |
 | Browser           | `apps/web/src/runtime.ts`                                   | the client layer the shared atoms run on, seeded into the app's `AtomRegistry`                           |
 | Deploy            | `apps/infra/alchemy.run.ts`, `apps/infra/cloudflare.run.ts` | the Alchemy stacks: the api image and container, or Hyperdrive and the api Worker                        |
 
@@ -14,7 +14,7 @@ An entry point is a file that starts the Effect runtime for a host: a server pro
 
 ### runtime.allowlist: only entry points start runtimes
 
-`Effect.runPromise`, `runSync`, `runFork`, `runCallback`, `NodeRuntime.runMain` and `ManagedRuntime.make` appear only in `server.ts`, `apps/cli/src/main.ts` and Vitest global setup files (`@ksiega/effect/run-only-in-entry-points`). The Worker and the Alchemy stacks start none: Alchemy runs them. Adding an entry point is a change to the rule's `allow` list in `tools/oxlint/lint.config.ts`, which needs owner sign-off. The web app starts no runtime of its own: atoms run their fibers on `clientRuntime` ([`runtime.web`](#runtimeweb-atoms-for-react)).
+`Effect.runPromise`, `runSync`, `runFork`, `runCallback`, `NodeRuntime.runMain` and `ManagedRuntime.make` appear only in `server.ts`, `packages/database/src/migrate.ts` and Vitest global setup files (`@ksiega/effect/run-only-in-entry-points`). The Worker and the Alchemy stacks start none: Alchemy runs them. Adding an entry point is a change to the rule's `allow` list in `tools/oxlint/lint.config.ts`, which needs owner sign-off. The web app starts no runtime of its own: atoms run their fibers on `clientRuntime` ([`runtime.web`](#runtimeweb-atoms-for-react)).
 
 Route and handler modules never run effects. They export layers, and the entry point merges them.
 
@@ -26,14 +26,17 @@ Route and handler modules never run effects. They export layers, and the entry p
 
 `apps/infra/src/worker.ts` is the composition root on the Cloudflare host. It declares the Worker with Alchemy's `Cloudflare.Worker`, reaches Postgres through Hyperdrive, uses `Auth.layer` with a secret Alchemy generates, and serves `apps/web/dist` as static assets; requests to `/api/*` and `/.well-known/*` reach the Worker first. A Worker has no long-lived process: no `Layer.launch`, no background loop, and per-request resources are released when the request's scope closes. A project keeps one of the two hosts (root ADR 0013).
 
-### runtime.cli: `runMain` on Node
+### runtime.migrate: `runMain` on Node
 
 ```ts
-// apps/cli/src/main.ts
-program.pipe(Effect.provide(CliLayer), NodeRuntime.runMain);
+// packages/database/src/migrate.ts
+program.pipe(
+  Effect.provide(Layer.mergeAll(DatabaseLayer, NodeServices.layer)),
+  NodeRuntime.runMain,
+);
 ```
 
-`runMain` turns SIGINT and SIGTERM into interruption, so every finalizer runs, and sets the exit code from the failure (`Runtime.errorExitCode`, [02](02-typed-errors.md)). The CLI reads `process.env` only through `Config`.
+`runMain` turns SIGINT and SIGTERM into interruption, so every finalizer runs, and sets the exit code from the failure (`Runtime.errorExitCode`, [02](02-typed-errors.md)). The migration runner reads `process.env` only through `Config`.
 
 ### runtime.web: atoms for React
 

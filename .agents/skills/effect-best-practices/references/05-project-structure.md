@@ -33,7 +33,8 @@ packages/core/src/                   # bounded contexts: services, ports, pure f
 
 packages/database/                   # adapter: the only SQL (root ADR 0003)
   src/
-    index.ts                         # TodoRepositoryLayer, sqlFileMigrations
+    index.ts                         # TodoRepositoryLayer
+    migrate.ts                       # migration runner (root ADR 0011)
     todo.repository.ts               # provides TodoStore
     todo.repository.integration.test.ts
     testing/pg-test.ts               # Testcontainers Postgres layer (12)
@@ -51,7 +52,6 @@ apps/api/src/                        # a composition root
   http/                              # http.layer.ts, handlers of HttpApi-only groups (health.http.ts)
   rpc/                               # rpc.layer.ts
   mcp/                               # mcp.layer.ts
-apps/cli/src/                        # another composition root
 apps/infra/                          # the Alchemy stacks (root ADR 0013)
   alchemy.run.ts, api.Dockerfile     # default host: the api in a container
   cloudflare.run.ts, src/worker.ts   # alternative host: the api as a Worker, Postgres through Hyperdrive
@@ -88,7 +88,7 @@ A port that is not storage is named after its job: `PasswordHasher`, `MailSender
 
 | Import                                                                                                                                        | Allowed | Rule                                                                                                           |
 | --------------------------------------------------------------------------------------------------------------------------------------------- | ------- | -------------------------------------------------------------------------------------------------------------- |
-| a root file (`server.ts`, `app.layer.ts`, `apps/infra/src/worker.ts`, `apps/cli/src/main.ts`) → anything its `package.json` lists             | yes     |                                                                                                                |
+| a root file (`server.ts`, `app.layer.ts`, `apps/infra/src/worker.ts`, `packages/database/src/migrate.ts`) → anything its `package.json` lists | yes     |                                                                                                                |
 | `capabilities/`, `http/`, `rpc/`, `mcp/` → `@ksiega/core/<context>`, an adapter package's index, `@ksiega/domain`, `@ksiega/capability`       | yes     |                                                                                                                |
 | an adapter package → `@ksiega/core/<context>`, `@ksiega/domain`, a vendor SDK, `effect/sql`                                                   | yes     |                                                                                                                |
 | any package → a file past a core context's `index.ts`                                                                                         | no      | `exports` in `packages/core/package.json`; `@ksiega/effect/module-boundaries` (`indexOnly`) for relative paths |

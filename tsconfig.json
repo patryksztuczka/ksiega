@@ -29,9 +29,6 @@
       "path": "apps/api"
     },
     {
-      "path": "apps/cli"
-    },
-    {
       "path": "apps/infra"
     },
     {

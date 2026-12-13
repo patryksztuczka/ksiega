@@ -59,7 +59,7 @@ function containerLogs() {
 }
 
 function migrate() {
-  const result = spawnSync("node", ["apps/cli/src/main.ts", "db", "migrate"], {
+  const result = spawnSync("pnpm", ["--silent", "--filter", "@ksiega/database", "run", "migrate"], {
     cwd: repositoryRoot(),
     encoding: "utf8",
     env: {

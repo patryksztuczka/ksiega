@@ -42,8 +42,7 @@ const effectRules = {
         "apps/api/src/server.ts",
         "apps/api/src/app.layer.ts",
         "apps/infra/src/worker.ts",
-        "apps/cli/src/main.ts",
-        "apps/cli/src/commands/*.ts",
+        "packages/database/src/migrate.ts",
       ],
     },
   ],
@@ -72,7 +71,11 @@ const effectRules = {
   "@ksiega/effect/run-only-in-entry-points": [
     "error",
     {
-      allow: ["apps/api/src/server.ts", "apps/cli/src/main.ts", "**/vitest.global-setup.ts"],
+      allow: [
+        "apps/api/src/server.ts",
+        "packages/database/src/migrate.ts",
+        "**/vitest.global-setup.ts",
+      ],
     },
   ],
   "@ksiega/effect/service-explicit-shape": "error",
@@ -176,13 +179,12 @@ const lint = {
       },
     },
     {
-      files: ["apps/api/**", "apps/cli/**", "apps/infra/**", "packages/**"],
+      files: ["apps/api/**", "apps/infra/**", "packages/**"],
       rules: effectRules,
     },
     {
       files: [
         "apps/api/**",
-        "apps/cli/**",
         "apps/infra/**",
         "packages/auth/**",
         "packages/database/**",

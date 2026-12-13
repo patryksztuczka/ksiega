@@ -7,7 +7,7 @@ tester.run("@ksiega/effect/run-only-in-entry-points", runOnlyInEntryPointsRule, 
   valid: [
     {
       code: 'import { NodeRuntime } from "@effect/platform-node"; import { Layer } from "effect"; Layer.launch(AppLayer).pipe(NodeRuntime.runMain);',
-      filename: "apps/cli/src/main.ts",
+      filename: "packages/database/src/migrate.ts",
     },
     {
       code: 'import { Effect } from "effect"; export default { fetch: (req) => Effect.runPromise(handle(req)) };',

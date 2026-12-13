@@ -31,7 +31,7 @@ const bridges = new Map<string, ReadonlySet<string>>([
 
 const defaultAllow = [
   "apps/api/src/server.ts",
-  "apps/cli/src/main.ts",
+  "packages/database/src/migrate.ts",
   "apps/web/src/runtime.ts",
   "**/vitest.global-setup.ts",
 ];

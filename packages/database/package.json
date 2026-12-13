@@ -6,6 +6,7 @@
     ".": "./src/index.ts"
   },
   "scripts": {
+    "migrate": "node src/migrate.ts",
     "test": "vp test --project unit",
     "test:integration": "vp test --project integration"
   },

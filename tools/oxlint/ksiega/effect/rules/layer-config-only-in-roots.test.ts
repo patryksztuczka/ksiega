@@ -14,12 +14,8 @@ tester.run("@ksiega/effect/layer-config-only-in-roots", layerConfigOnlyInRootsRu
       filename: "apps/infra/src/worker.ts",
     },
     {
-      code: "program.pipe(Effect.provide(Database.layerConfig));",
-      filename: "apps/cli/src/commands/migrate.ts",
-    },
-    {
       code: "program.pipe(Effect.provide(Database.layerConfig), NodeRuntime.runMain);",
-      filename: "apps/cli/src/main.ts",
+      filename: "packages/database/src/migrate.ts",
     },
     {
       code: 'export const layerConfig = PgClient.layerConfig({ url: Config.Redacted("DATABASE_URL") });',

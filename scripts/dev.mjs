@@ -26,8 +26,7 @@ const USAGE =
   "  ports       prints the ports and URLs this worktree uses, without starting anything\n" +
   "  db:up       starts this worktree's Postgres container\n" +
   "  db:migrate  applies packages/database/migrations to it\n" +
-  "  db:down     stops the container and keeps its volume\n" +
-  "  cli ...     runs the CLI (apps/cli) with this worktree's DATABASE_URL and api port\n";
+  "  db:down     stops the container and keeps its volume\n";
 
 const statePath = (root) => join(root, ".dev", "state.json");
 
@@ -105,7 +104,7 @@ const migrate = (root, variables, log) =>
   runLogged(
     root,
     "pnpm",
-    ["--silent", "--filter", "@ksiega/cli", "start", "db", "migrate"],
+    ["--silent", "--filter", "@ksiega/database", "run", "migrate"],
     variables,
     log,
   );
@@ -370,26 +369,6 @@ async function main(argv) {
   }
 
   if (task === "db:up" || task === "db:migrate" || task === "db:down") return database(root, task);
-
-  if (task === "cli") {
-    const result = spawnSync(
-      "pnpm",
-      [
-        "--silent",
-        "--filter",
-        "@ksiega/cli",
-        "start",
-        ...argv.slice(1).filter((argument) => argument !== "--"),
-      ],
-      {
-        cwd: root,
-        stdio: "inherit",
-        env: { ...process.env, ...devEnvironment(root, process.env).variables },
-      },
-    );
-
-    return result.status ?? 1;
-  }
 
   process.stderr.write(USAGE);
 
