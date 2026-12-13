@@ -15,7 +15,9 @@
     "@ksiega/core": "workspace:*",
     "@ksiega/database": "workspace:*",
     "@ksiega/domain": "workspace:*",
+    "@ksiega/ksef": "workspace:*",
     "@ksiega/mail": "workspace:*",
+    "@ksiega/nbp": "workspace:*",
     "effect": "catalog:"
   },
   "devDependencies": {

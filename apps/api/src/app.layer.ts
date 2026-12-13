@@ -1,18 +1,40 @@
 import type { Database as AuthDatabase } from "@alchemy.run/better-auth/Database";
 import { Auth, SocialSignIn } from "@ksiega/auth";
+import {
+  KsefImportService,
+  RevenueLedgerService,
+  TaxpayerProfileService,
+  TaxSummaryService,
+} from "@ksiega/core/accounting";
 import { TodosService } from "@ksiega/core/todos";
-import { TodoRepositoryLayer } from "@ksiega/database";
+import { AccountingRepositoryLayer, TodoRepositoryLayer } from "@ksiega/database";
+import { KsefHttpGateway, WebCryptoSecretCipher } from "@ksiega/ksef";
 import { MailpitMailer } from "@ksiega/mail";
+import { NbpHttpClient } from "@ksiega/nbp";
 import { Config, Effect, Layer } from "effect";
-import { HttpMiddleware, HttpRouter, HttpServerRequest } from "effect/http";
+import { FetchHttpClient, HttpMiddleware, HttpRouter, HttpServerRequest } from "effect/http";
 import type { SqlClient } from "effect/sql";
 
 import { McpLayer } from "./mcp/mcp.layer.ts";
 import { RpcLayer } from "./rpc/rpc.layer.ts";
 
+const AccountingServicesLayer = Layer.mergeAll(
+  TaxpayerProfileService.layer,
+  RevenueLedgerService.layer,
+  TaxSummaryService.layer,
+  KsefImportService.layer,
+).pipe(
+  Layer.provide(AccountingRepositoryLayer),
+  Layer.provide(NbpHttpClient.layer()),
+  Layer.provide(KsefHttpGateway.layer()),
+  Layer.provide(WebCryptoSecretCipher.layerConfig),
+  Layer.provide(FetchHttpClient.layer),
+);
+
 export const AppLayer = Layer.mergeAll(RpcLayer, McpLayer).pipe(
   Layer.provide(TodosService.layer),
   Layer.provide(TodoRepositoryLayer),
+  Layer.provide(AccountingServicesLayer),
 );
 
 const isAuthPath = (pathname: string) =>

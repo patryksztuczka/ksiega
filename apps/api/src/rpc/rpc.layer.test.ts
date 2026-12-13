@@ -1,5 +1,11 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Auth, SocialSignIn } from "@ksiega/auth";
+import {
+  KsefImportService,
+  RevenueLedgerService,
+  TaxpayerProfileService,
+  TaxSummaryService,
+} from "@ksiega/core/accounting";
 import { TodosService } from "@ksiega/core/todos";
 import { AppRpcs } from "@ksiega/domain/rpcs";
 import { Cause, Effect, Layer, Logger, Option, Predicate, Redacted } from "effect";
@@ -28,6 +34,14 @@ const rpcClientFor = (
     const { handler, dispose } = HttpRouter.toWebHandler(
       RpcLayer.pipe(
         Layer.provide(Layer.mock(TodosService)({ list: () => Effect.succeed([]) })),
+        Layer.provide(Layer.mock(TaxpayerProfileService)({ get: () => Effect.succeed(null) })),
+        Layer.provide(Layer.mock(RevenueLedgerService)({ list: () => Effect.succeed([]) })),
+        Layer.provide(Layer.mock(TaxSummaryService)({ listZusPayments: () => Effect.succeed([]) })),
+        Layer.provide(
+          Layer.mock(KsefImportService)({
+            getConnection: () => Effect.succeed({ connection: null, encryptionConfigured: false }),
+          }),
+        ),
         Layer.provide(social),
         Layer.provide(Layer.mock(Auth)({ sessionOf, mcpResourceServer: Option.none() })),
         Layer.provide(HttpServer.layerServices),

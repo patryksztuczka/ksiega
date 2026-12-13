@@ -112,9 +112,15 @@ importers:
       '@ksiega/domain':
         specifier: workspace:*
         version: link:../../packages/domain
+      '@ksiega/ksef':
+        specifier: workspace:*
+        version: link:../../packages/ksef
       '@ksiega/mail':
         specifier: workspace:*
         version: link:../../packages/mail
+      '@ksiega/nbp':
+        specifier: workspace:*
+        version: link:../../packages/nbp
       effect:
         specifier: 'catalog:'
         version: 4.0.7
