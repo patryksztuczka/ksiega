@@ -70,11 +70,7 @@ export const monthBalanceGrosze = (month: ExpectedZusMonth): number =>
   month.socialBalanceGrosze + month.healthBalanceGrosze + month.laborFundBalanceGrosze;
 
 export const balanceTone = (grosze: number): string =>
-  grosze < 0
-    ? "text-destructive"
-    : grosze > 0
-      ? "text-emerald-700 dark:text-emerald-400"
-      : "text-muted-foreground";
+  grosze < 0 ? "text-destructive" : grosze > 0 ? "text-success" : "text-muted-foreground";
 
 export const formatWholePln = (pln: number): string => {
   const negative = pln < 0;
@@ -83,6 +79,33 @@ export const formatWholePln = (pln: number): string => {
 
   return `${negative ? "-" : ""}${grouped}\u00a0zł`;
 };
+
+export const formatCompactPln = (grosze: number): string => {
+  const pln = grosze / 100;
+  const magnitude = Math.abs(pln);
+
+  if (magnitude >= 1_000_000) {
+    return `${(pln / 1_000_000)
+      .toFixed(2)
+      .replace(/\.?0+$/u, "")
+      .replace(".", ",")}\u00a0mln`;
+  }
+
+  if (magnitude >= 1000) {
+    return `${(pln / 1000).toFixed(1).replace(/\.0$/u, "").replace(".", ",")}\u00a0tys.`;
+  }
+
+  return `${String(Math.round(pln))}\u00a0zł`;
+};
+
+export const formatDatePl = (date: string): string => {
+  const [year = "", month = "", day = ""] = date.split("-");
+
+  return `${day}.${month}.${year}`;
+};
+
+export const daysBetween = (from: IsoDate, to: IsoDate): number =>
+  Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000);
 
 export const formatForeignMinor = (minor: number, currency: string): string => {
   const decimal = formatGroszeDecimal(minor).replace(".", ",");
@@ -146,6 +169,21 @@ export const MONTH_NAMES_PL: ReadonlyArray<string> = [
   "Październik",
   "Listopad",
   "Grudzień",
+];
+
+export const MONTH_SHORT_PL: ReadonlyArray<string> = [
+  "sty",
+  "lut",
+  "mar",
+  "kwi",
+  "maj",
+  "cze",
+  "lip",
+  "sie",
+  "wrz",
+  "paź",
+  "lis",
+  "gru",
 ];
 
 export const monthNamePl = (month: number): string =>

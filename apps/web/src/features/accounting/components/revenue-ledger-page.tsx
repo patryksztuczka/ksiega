@@ -20,6 +20,7 @@ import { AsyncResult } from "effect/reactivity";
 import { Link } from "react-router";
 
 import { m } from "../../../paraglide/messages.js";
+import { useSelectedTaxYear } from "../api/selected-tax-year.ts";
 import { NewRevenueEntryForm } from "../forms/new-revenue-entry-form.tsx";
 import {
   accountingFailureMessage,
@@ -30,7 +31,6 @@ import {
   formatWholePln,
   healthBracketLabel,
 } from "./accounting-format.ts";
-import { useSelectedTaxYear } from "./accounting-shell.tsx";
 
 const RevenueEntryRow = ({
   entry,

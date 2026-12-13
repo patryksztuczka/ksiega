@@ -20,6 +20,7 @@ import { useState } from "react";
 import { Link } from "react-router";
 
 import { m } from "../../../paraglide/messages.js";
+import { useSelectedTaxYear } from "../api/selected-tax-year.ts";
 import { RecordZusPaymentForm } from "../forms/record-zus-payment-form.tsx";
 import type { ZusPrefill } from "../forms/record-zus-payment-form.tsx";
 import {
@@ -35,7 +36,6 @@ import {
   settlementPeriodLabel,
   zusRegimeLabel,
 } from "./accounting-format.ts";
-import { useSelectedTaxYear } from "./accounting-shell.tsx";
 import { ZusReconciliationCard } from "./zus-reconciliation-card.tsx";
 
 const ZusPaymentRow = ({ payment }: { readonly payment: ZusPayment }) => {

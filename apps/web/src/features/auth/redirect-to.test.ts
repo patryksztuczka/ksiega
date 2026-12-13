@@ -8,9 +8,9 @@ describe("safeRedirectTo", () => {
   });
 
   it("falls back to the ledger page when there is no target", () => {
-    expect(safeRedirectTo(null)).toBe("/ewidencja");
-    expect(safeRedirectTo(undefined)).toBe("/ewidencja");
-    expect(safeRedirectTo("")).toBe("/ewidencja");
+    expect(safeRedirectTo(null)).toBe("/pulpit");
+    expect(safeRedirectTo(undefined)).toBe("/pulpit");
+    expect(safeRedirectTo("")).toBe("/pulpit");
   });
 
   it("refuses targets that leave the app", () => {
@@ -21,7 +21,7 @@ describe("safeRedirectTo", () => {
       "javascript:alert(1)",
       "ewidencja",
     ]) {
-      expect(safeRedirectTo(target)).toBe("/ewidencja");
+      expect(safeRedirectTo(target)).toBe("/pulpit");
     }
   });
 });

@@ -1,5 +1,5 @@
+import { Field } from "@ksiega/ui/components/field";
 import { Input } from "@ksiega/ui/components/input";
-import { Label } from "@ksiega/ui/components/label";
 import type { ComponentProps } from "react";
 
 export const FormField = ({
@@ -12,9 +12,12 @@ export const FormField = ({
   readonly label: string;
   readonly error: string | undefined;
 }) => (
-  <div className="grid gap-2">
-    <Label htmlFor={id}>{label}</Label>
-    <Input id={id} aria-invalid={error === undefined ? undefined : true} {...input} />
-    {error === undefined ? undefined : <p className="text-sm text-destructive">{error}</p>}
-  </div>
+  <Field label={label} htmlFor={id} error={error}>
+    <Input
+      id={id}
+      className="h-11"
+      aria-invalid={error === undefined ? undefined : true}
+      {...input}
+    />
+  </Field>
 );

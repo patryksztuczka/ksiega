@@ -32,6 +32,7 @@ import { AsyncResult } from "effect/reactivity";
 import { useState } from "react";
 import type { FormEvent } from "react";
 
+import { useSelectedTaxYear } from "../api/selected-tax-year.ts";
 import {
   accountingFailureMessage,
   formatForeignMinor,
@@ -40,7 +41,6 @@ import {
   formatRateScaled,
   todayIsoDate,
 } from "./accounting-format.ts";
-import { useSelectedTaxYear } from "./accounting-shell.tsx";
 
 const KSEF_ENVIRONMENTS: ReadonlyArray<{
   readonly value: KsefEnvironment;

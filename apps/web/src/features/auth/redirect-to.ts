@@ -1,4 +1,4 @@
-const AFTER_SIGN_IN = "/ewidencja";
+const AFTER_SIGN_IN = "/pulpit";
 
 const PROBE_ORIGIN = "https://same-origin.invalid";
 

@@ -1,4 +1,4 @@
-export { AccountingShell } from "./components/accounting-shell.tsx";
+export { DashboardPage } from "./components/dashboard-page.tsx";
 
 export { JpkExportPage } from "./components/jpk-export-page.tsx";
 

@@ -40,7 +40,7 @@ describe("SignInPage", () => {
     const followRedirect = vi.fn<AuthGateway["followRedirect"]>();
 
     const gateway = fakeAuthGateway({
-      signInEmail: () => Promise.resolve({ ok: true, url: "http://localhost/ewidencja" }),
+      signInEmail: () => Promise.resolve({ ok: true, url: "http://localhost/pulpit" }),
       followRedirect,
     });
 
@@ -49,7 +49,7 @@ describe("SignInPage", () => {
     await fillAndSubmit();
 
     expect(await screen.findByText("elsewhere")).toBeInTheDocument();
-    expect(router.state.location.pathname).toBe("/ewidencja");
+    expect(router.state.location.pathname).toBe("/pulpit");
     expect(followRedirect).not.toHaveBeenCalled();
   });
 

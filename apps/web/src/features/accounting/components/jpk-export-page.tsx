@@ -16,8 +16,8 @@ import { Exit } from "effect";
 import { useState } from "react";
 import type { FormEvent } from "react";
 
+import { useSelectedTaxYear } from "../api/selected-tax-year.ts";
 import { accountingFailureMessage, formatPlnGrosze } from "./accounting-format.ts";
-import { useSelectedTaxYear } from "./accounting-shell.tsx";
 
 const PURPOSES: ReadonlyArray<{ readonly value: JpkPurpose; readonly label: string }> = [
   { value: "1", label: "1 — Złożenie JPK_EWP po raz pierwszy" },

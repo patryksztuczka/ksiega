@@ -32,7 +32,7 @@ export const ResendVerification = ({ email }: { readonly email: string }) => {
       <Button
         type="button"
         variant="link"
-        className="h-auto self-start p-0 font-semibold text-foreground underline"
+        className="h-auto self-start p-0"
         disabled={state === "sending"}
         onClick={resend}
       >
