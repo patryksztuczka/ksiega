@@ -4,7 +4,11 @@ import type { ComponentProps } from "react";
 import { cn } from "../lib/utils.ts";
 
 export const Tabs = ({ className, ...props }: ComponentProps<typeof TabsPrimitive.Root>) => (
-  <TabsPrimitive.Root data-slot="tabs" className={cn("grid gap-5", className)} {...props} />
+  <TabsPrimitive.Root
+    data-slot="tabs"
+    className={cn("grid grid-cols-1 gap-5", className)}
+    {...props}
+  />
 );
 
 export const TabsList = ({ className, ...props }: ComponentProps<typeof TabsPrimitive.List>) => (
@@ -35,7 +39,7 @@ export const TabsContent = ({
 }: ComponentProps<typeof TabsPrimitive.Content>) => (
   <TabsPrimitive.Content
     data-slot="tabs-content"
-    className={cn("grid gap-5 outline-none", className)}
+    className={cn("grid grid-cols-1 gap-5 outline-none", className)}
     {...props}
   />
 );

@@ -8,7 +8,7 @@ interface FieldProps {
   readonly htmlFor: string;
   readonly hint?: ReactNode;
   readonly error?: string | undefined;
-  readonly className?: string;
+  readonly className?: string | undefined;
   readonly children: ReactNode;
 }
 

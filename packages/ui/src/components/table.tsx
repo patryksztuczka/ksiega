@@ -3,7 +3,7 @@ import type { ComponentProps } from "react";
 import { cn } from "../lib/utils.ts";
 
 export const Table = ({ className, ...props }: ComponentProps<"table">) => (
-  <div data-slot="table" className="overflow-x-auto">
+  <div data-slot="table" className="relative overflow-x-auto">
     <table className={cn("w-full text-left text-sm", className)} {...props} />
   </div>
 );
