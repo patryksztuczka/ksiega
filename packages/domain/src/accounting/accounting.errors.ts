@@ -14,6 +14,11 @@ export class ZusPaymentNotFoundError extends Schema.TaggedError<
   { readonly brand: unique symbol }
 >()("ZusPaymentNotFoundError", { id: ZusPaymentId }) {}
 
+export class ZusPeriodsOverlapError extends Schema.TaggedError<
+  ZusPeriodsOverlapError,
+  { readonly brand: unique symbol }
+>()("ZusPeriodsOverlapError", { firstStartDate: IsoDate, secondStartDate: IsoDate }) {}
+
 export class TaxpayerProfileRequiredError extends Schema.TaggedError<
   TaxpayerProfileRequiredError,
   { readonly brand: unique symbol }

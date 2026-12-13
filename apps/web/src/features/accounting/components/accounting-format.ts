@@ -9,6 +9,7 @@ import type {
   RevenueEntryNotFoundError,
   TaxpayerProfileRequiredError,
   ZusPaymentNotFoundError,
+  ZusPeriodsOverlapError,
 } from "@ksiega/domain/accounting/accounting.errors";
 import {
   formatExchangeRateScaled,
@@ -16,13 +17,13 @@ import {
   IsoDate,
 } from "@ksiega/domain/accounting/money";
 import type { LumpSumRate } from "@ksiega/domain/accounting/money";
-import type { HealthBracket } from "@ksiega/domain/accounting/tax-summary";
+import type { ExpectedZusMonth, HealthBracket } from "@ksiega/domain/accounting/tax-summary";
 import type {
   HealthCalcMethod,
   SettlementPeriod,
-  ZusRegime,
 } from "@ksiega/domain/accounting/taxpayer-profile";
 import { TaxYear } from "@ksiega/domain/accounting/zus-payment";
+import type { ZusRegime } from "@ksiega/domain/accounting/zus-period";
 import { DateTime, Match } from "effect";
 import { AsyncResult } from "effect/reactivity";
 
@@ -32,6 +33,7 @@ export type AnyAccountingError =
   | AccountingClientError
   | RevenueEntryNotFoundError
   | ZusPaymentNotFoundError
+  | ZusPeriodsOverlapError
   | TaxpayerProfileRequiredError
   | JpkExportEmptyError
   | JpkDateRangeInvalidError
@@ -61,6 +63,19 @@ export const formatPlnGrosze = (grosze: number): string => {
   return `${negative ? "-" : ""}${grouped},${fraction}\u00a0zł`;
 };
 
+export const formatSignedPlnGrosze = (grosze: number): string =>
+  `${grosze > 0 ? "+" : ""}${formatPlnGrosze(grosze)}`;
+
+export const monthBalanceGrosze = (month: ExpectedZusMonth): number =>
+  month.socialBalanceGrosze + month.healthBalanceGrosze + month.laborFundBalanceGrosze;
+
+export const balanceTone = (grosze: number): string =>
+  grosze < 0
+    ? "text-destructive"
+    : grosze > 0
+      ? "text-emerald-700 dark:text-emerald-400"
+      : "text-muted-foreground";
+
 export const formatWholePln = (pln: number): string => {
   const negative = pln < 0;
   const digits = String(Math.abs(Math.trunc(pln)));
@@ -82,12 +97,19 @@ export const formatLumpSumRate = (rate: LumpSumRate): string => `${rate.replace(
 
 export const zusRegimeLabel = (regime: ZusRegime): string =>
   Match.value(regime).pipe(
-    Match.when("ulga_na_start", () => "Ulga na start (0 zł społeczne)"),
-    Match.when("preferential", () => "ZUS preferencyjny (30% minimalnego)"),
-    Match.when("maly_zus_plus", () => "Mały ZUS Plus (własna podstawa)"),
-    Match.when("full", () => "Duży ZUS (60% prognozowanego)"),
+    Match.when("ulga_na_start", () => "Ulga na start"),
+    Match.when("preferential", () => "Preferencyjny ZUS"),
+    Match.when("maly_zus_plus", () => "Mały ZUS Plus"),
+    Match.when("full", () => "Pełny ZUS"),
     Match.exhaustive,
   );
+
+export const ZUS_REGIMES: ReadonlyArray<ZusRegime> = [
+  "ulga_na_start",
+  "preferential",
+  "maly_zus_plus",
+  "full",
+];
 
 export const settlementPeriodLabel = (period: SettlementPeriod): string =>
   Match.value(period).pipe(
@@ -135,6 +157,9 @@ export const describeAccountingError = (error: AnyAccountingError): string | und
     Match.tag("AccountingUnavailableError", ({ reason }) => m.accounting_api_failed({ reason })),
     Match.tag("RevenueEntryNotFoundError", () => m.accounting_entry_not_found()),
     Match.tag("ZusPaymentNotFoundError", () => m.accounting_zus_not_found()),
+    Match.tag("ZusPeriodsOverlapError", ({ firstStartDate, secondStartDate }) =>
+      m.accounting_zus_periods_overlap({ firstStartDate, secondStartDate }),
+    ),
     Match.tag("TaxpayerProfileRequiredError", ({ reason }) => reason),
     Match.tag("JpkExportEmptyError", ({ dateFrom, dateTo }) =>
       m.accounting_jpk_empty({ dateFrom, dateTo }),

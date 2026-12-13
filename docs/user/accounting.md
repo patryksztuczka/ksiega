@@ -2,7 +2,19 @@
 
 ## Pierwsze kroki
 
-Po zalogowaniu otwórz zakładkę **Profil podatnika** i zapisz NIP, imię, nazwisko, datę urodzenia, urząd skarbowy (kod `KodUrzedu`), status VAT, okres rozliczeniowy (miesięczny lub kwartalny) oraz rodzaj ZUS.
+Po zalogowaniu otwórz zakładkę **Profil podatnika** i zapisz NIP, imię, nazwisko, datę urodzenia, urząd skarbowy (kod `KodUrzedu`), status VAT, okres rozliczeniowy (miesięczny lub kwartalny) oraz stopę składki wypadkowej. Rodzaj ZUS ustawiasz niżej na tej samej stronie, w karcie **Okresy ZUS**.
+
+## Okresy ZUS
+
+Rodzaj składek ZUS zmienia się w czasie. Zwykle najpierw jest ulga na start, potem preferencyjny ZUS, a na końcu pełny ZUS albo Mały ZUS Plus. Każdy taki etap zapisz jako osobny okres w karcie **Okresy ZUS** w zakładce **Profil podatnika**.
+
+- Okres ma rodzaj, datę początku i datę końca. Puste pole **Do** oznacza okres bezterminowy. Bezterminowy może być tylko ostatni okres.
+- Przy każdym okresie zaznacz **Dobrowolne chorobowe**, jeśli w tym czasie opłacałeś składkę chorobową.
+- Dla Małego ZUS Plus podaj miesięczną podstawę wymiaru składek w złotych.
+- Przycisk **Zaproponuj okresy** wypełnia listę na podstawie daty rozpoczęcia działalności. Ulga na start trwa do końca szóstego pełnego miesiąca, preferencyjny ZUS przez kolejne 24 pełne miesiące, a potem zaczyna się pełny ZUS. Propozycję możesz poprawić przed zapisaniem.
+- Okresy nie mogą na siebie nachodzić. Jeśli nachodzą, aplikacja nie zapisze listy i poda daty początku obu kolidujących okresów.
+
+W każdym miesiącu objętym okresem składka zdrowotna jest należna w całości. Składki społeczne za niepełny miesiąc, na przykład miesiąc rozpoczęcia działalności, aplikacja liczy proporcjonalnie do liczby dni. Za miesiące poza okresami nie wylicza żadnych składek.
 
 ## Ewidencja przychodów
 
@@ -18,7 +30,10 @@ Zakładka **Ewidencja przychodów** prowadzi zapisy dla wybranego roku podatkowe
 Zakładka **Ryczałt i ZUS** wylicza miesięczne lub kwartalne zaliczki na ryczałt oraz należne składki ZUS (emerytalna, rentowa, chorobowa, wypadkowa, Fundusz Pracy i zdrowotna).
 
 - Odliczenia w ryczałcie uwzględniają wyłącznie faktycznie zaksięgowane wpłaty ZUS (100% społecznych i 50% zdrowotnej, proporcjonalnie wg stawek z art. 11 ust. 3). Fundusz Pracy nie zmniejsza podatku.
-- Przycisk **Wypełnij przelew** przy dowolnym miesiącu ZUS uzupełnia formularz wpłaty wyliczonymi kwotami.
+- Kolumna **Okres ZUS** pokazuje rodzaj składek obowiązujący w danym miesiącu. Kreska oznacza miesiąc poza okresami ZUS.
+- Kolumna **Saldo** to wpłaty zaksięgowane za dany miesiąc minus należne składki. Ujemne saldo oznacza niedopłatę, dodatnie nadpłatę.
+- Karta **Rozliczenie składek ZUS** sumuje należne i zapłacone składki za cały rok i wymienia miesiące z niedopłatą. Każdy z nich wymaga dopłaty albo korekty deklaracji DRA.
+- Przycisk **Wypełnij przelew** przy miesiącu objętym okresem ZUS uzupełnia formularz wpłaty wyliczonymi kwotami.
 - Pasek postępu zdrowotnej pilnuje progów 60 000 zł i 300 000 zł oraz wylicza prognozowaną dopłatę roczną.
 
 ## Import faktur z KSeF 2.0

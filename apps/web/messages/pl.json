@@ -80,6 +80,7 @@
   "accounting_retry": "Spróbuj ponownie",
   "accounting_entry_not_found": "Ten wpis nie istnieje w ewidencji.",
   "accounting_zus_not_found": "Ta wpłata ZUS nie istnieje.",
+  "accounting_zus_periods_overlap": "Okresy ZUS nachodzą na siebie: okres od {firstStartDate} i okres od {secondStartDate}. Popraw daty tak, aby kolejny okres zaczynał się po końcu poprzedniego.",
   "accounting_jpk_empty": "Brak wpisów w ewidencji w zakresie {dateFrom} – {dateTo}. Schemat JPK_EWP(4) wymaga co najmniej jednego wiersza.",
   "accounting_jpk_bad_range": "Data początkowa ({dateFrom}) nie może być późniejsza niż data końcowa ({dateTo})."
 }

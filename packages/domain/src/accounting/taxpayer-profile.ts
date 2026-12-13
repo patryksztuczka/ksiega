@@ -56,15 +56,6 @@ export const SettlementPeriod = Schema.Literals(["monthly", "quarterly"]);
 
 export type SettlementPeriod = typeof SettlementPeriod.Type;
 
-export const ZusRegime = Schema.Literals([
-  "ulga_na_start",
-  "preferential",
-  "maly_zus_plus",
-  "full",
-]);
-
-export type ZusRegime = typeof ZusRegime.Type;
-
 export const HealthCalcMethod = Schema.Literals(["progressive", "simplified"]);
 
 export type HealthCalcMethod = typeof HealthCalcMethod.Type;
@@ -88,10 +79,7 @@ export const TaxpayerProfileFields = {
   cashBasisPit: Schema.Boolean,
   settlementPeriod: SettlementPeriod,
   defaultRate: LumpSumRate,
-  zusRegime: ZusRegime,
-  voluntarySickness: Schema.Boolean,
   accidentRateBps: AccidentRateBps,
-  customSocialBaseGrosze: Schema.NullOr(NonNegativeGrosze),
   healthCalcMethod: HealthCalcMethod,
   priorYearRevenueGrosze: Schema.NullOr(NonNegativeGrosze),
 } as const;

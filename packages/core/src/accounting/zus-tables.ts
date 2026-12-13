@@ -1,6 +1,6 @@
 import { NonNegativeGrosze } from "@ksiega/domain/accounting/money";
 import type { HealthBracket } from "@ksiega/domain/accounting/tax-summary";
-import type { ZusRegime } from "@ksiega/domain/accounting/taxpayer-profile";
+import type { ZusPeriodInput } from "@ksiega/domain/accounting/zus-period";
 import { Match } from "effect";
 
 export interface AnnualZusParameters {
@@ -113,48 +113,65 @@ export interface MonthlySocialBreakdown {
   readonly laborFundGrosze: NonNegativeGrosze;
 }
 
-export const computeMonthlySocial = (
-  regime: ZusRegime,
-  voluntarySickness: boolean,
-  accidentRateBps: number,
-  customSocialBaseGrosze: number | null,
-  parameters: AnnualZusParameters,
-): MonthlySocialBreakdown => {
-  const socialBaseGrosze = Match.value(regime).pipe(
+export type ZusScheme = Pick<
+  ZusPeriodInput,
+  "regime" | "voluntarySickness" | "customSocialBaseGrosze"
+>;
+
+export interface MonthCoverage {
+  readonly daysCovered: number;
+  readonly daysInMonth: number;
+}
+
+const WHOLE_MONTH: MonthCoverage = { daysCovered: 1, daysInMonth: 1 };
+
+const NO_SOCIAL: MonthlySocialBreakdown = {
+  pensionGrosze: NonNegativeGrosze.make(0),
+  disabilityGrosze: NonNegativeGrosze.make(0),
+  sicknessGrosze: NonNegativeGrosze.make(0),
+  accidentGrosze: NonNegativeGrosze.make(0),
+  socialTotalGrosze: NonNegativeGrosze.make(0),
+  laborFundGrosze: NonNegativeGrosze.make(0),
+};
+
+const wholeMonthSocialBaseGrosze = (scheme: ZusScheme, parameters: AnnualZusParameters): number =>
+  Match.value(scheme.regime).pipe(
     Match.when("ulga_na_start", () => 0),
     Match.when("preferential", () => roundHalfUp(parameters.minWageGrosze * 30, 100)),
     Match.when(
       "maly_zus_plus",
-      () => customSocialBaseGrosze ?? roundHalfUp(parameters.minWageGrosze * 30, 100),
+      () => scheme.customSocialBaseGrosze ?? roundHalfUp(parameters.minWageGrosze * 30, 100),
     ),
     Match.when("full", () => roundHalfUp(parameters.forecastAvgWageGrosze * 60, 100)),
     Match.exhaustive,
   );
 
-  if (socialBaseGrosze <= 0) {
-    const zero = NonNegativeGrosze.make(0);
+export const computeMonthlySocial = (
+  scheme: ZusScheme,
+  accidentRateBps: number,
+  parameters: AnnualZusParameters,
+  coverage: MonthCoverage = WHOLE_MONTH,
+): MonthlySocialBreakdown => {
+  const wholeMonthBaseGrosze = wholeMonthSocialBaseGrosze(scheme, parameters);
 
-    return {
-      pensionGrosze: zero,
-      disabilityGrosze: zero,
-      sicknessGrosze: zero,
-      accidentGrosze: zero,
-      socialTotalGrosze: zero,
-      laborFundGrosze: zero,
-    };
-  }
+  const socialBaseGrosze = roundHalfUp(
+    wholeMonthBaseGrosze * coverage.daysCovered,
+    coverage.daysInMonth,
+  );
+
+  if (socialBaseGrosze <= 0) return NO_SOCIAL;
 
   const pension = applyRateBps(socialBaseGrosze, parameters.pensionRateBps);
   const disability = applyRateBps(socialBaseGrosze, parameters.disabilityRateBps);
 
-  const sickness = voluntarySickness
+  const sickness = scheme.voluntarySickness
     ? applyRateBps(socialBaseGrosze, parameters.sicknessRateBps)
     : 0;
 
   const accident = applyRateBps(socialBaseGrosze, accidentRateBps);
 
   const laborFund =
-    socialBaseGrosze >= parameters.minWageGrosze
+    wholeMonthBaseGrosze >= parameters.minWageGrosze
       ? applyRateBps(socialBaseGrosze, parameters.laborFundRateBps)
       : 0;
 
@@ -167,3 +184,34 @@ export const computeMonthlySocial = (
     laborFundGrosze: NonNegativeGrosze.make(laborFund),
   };
 };
+
+const addSocialBreakdowns = (
+  left: MonthlySocialBreakdown,
+  right: MonthlySocialBreakdown,
+): MonthlySocialBreakdown => ({
+  pensionGrosze: NonNegativeGrosze.make(left.pensionGrosze + right.pensionGrosze),
+  disabilityGrosze: NonNegativeGrosze.make(left.disabilityGrosze + right.disabilityGrosze),
+  sicknessGrosze: NonNegativeGrosze.make(left.sicknessGrosze + right.sicknessGrosze),
+  accidentGrosze: NonNegativeGrosze.make(left.accidentGrosze + right.accidentGrosze),
+  socialTotalGrosze: NonNegativeGrosze.make(left.socialTotalGrosze + right.socialTotalGrosze),
+  laborFundGrosze: NonNegativeGrosze.make(left.laborFundGrosze + right.laborFundGrosze),
+});
+
+export interface ZusMonthSegment {
+  readonly scheme: ZusScheme;
+  readonly coverage: MonthCoverage;
+}
+
+export const computeSocialForSegments = (
+  segments: ReadonlyArray<ZusMonthSegment>,
+  accidentRateBps: number,
+  parameters: AnnualZusParameters,
+): MonthlySocialBreakdown =>
+  segments.reduce(
+    (sum, segment) =>
+      addSocialBreakdowns(
+        sum,
+        computeMonthlySocial(segment.scheme, accidentRateBps, parameters, segment.coverage),
+      ),
+    NO_SOCIAL,
+  );

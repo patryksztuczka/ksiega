@@ -12,6 +12,7 @@ import {
   RevenueEntryNotFoundError,
   TaxpayerProfileRequiredError,
   ZusPaymentNotFoundError,
+  ZusPeriodsOverlapError,
 } from "./accounting.errors.ts";
 import { JpkEwpExport, JpkEwpExportRequest } from "./jpk-ewp.ts";
 import {
@@ -34,11 +35,12 @@ import {
 import { TaxYearSummary } from "./tax-summary.ts";
 import { TaxpayerProfile, TaxpayerProfileInput } from "./taxpayer-profile.ts";
 import { NewZusPayment, TaxYear, ZusPayment, ZusPaymentId } from "./zus-payment.ts";
+import { ReplaceZusPeriodsInput, ZusPeriod } from "./zus-period.ts";
 
 export const GetTaxpayerProfile = defineContract("getTaxpayerProfile", {
   title: "Get taxpayer profile",
   description:
-    "Return the signed-in User's Taxpayer Profile (NIP, personal identity, tax office code, VAT status, settlement period, ZUS regime), or null when it has not been configured yet.",
+    "Return the signed-in User's Taxpayer Profile (NIP, personal identity, tax office code, VAT status, settlement period, accident rate), or null when it has not been configured yet.",
   input: Schema.Struct({}),
   output: Schema.Struct({ profile: Schema.NullOr(TaxpayerProfile) }),
   failure: Schema.Never,
@@ -133,10 +135,30 @@ export const RemoveZusPayment = defineContract("removeZusPayment", {
   annotations: { destructive: true },
 });
 
+export const ListZusPeriods = defineContract("listZusPeriods", {
+  title: "List ZUS periods",
+  description:
+    "List the signed-in User's ZUS Periods ordered by start date: which ZUS Regime (ulga na start, preferential, Mały ZUS Plus, full) applied from which date, with voluntary sickness coverage and the Mały ZUS Plus base.",
+  input: Schema.Struct({}),
+  output: Schema.Struct({ periods: Schema.Array(ZusPeriod) }),
+  failure: Schema.Never,
+  annotations: { readOnly: true, idempotent: true },
+});
+
+export const ReplaceZusPeriods = defineContract("replaceZusPeriods", {
+  title: "Replace ZUS periods",
+  description:
+    "Replace the signed-in User's whole list of ZUS Periods. Periods may not overlap; at most the last one may be open-ended (endDate null). Fails with ZusPeriodsOverlapError naming the two clashing periods.",
+  input: ReplaceZusPeriodsInput,
+  output: Schema.Struct({ periods: Schema.Array(ZusPeriod) }),
+  failure: ZusPeriodsOverlapError,
+  annotations: { idempotent: true },
+});
+
 export const GetTaxYearSummary = defineContract("getTaxYearSummary", {
   title: "Get tax and ZUS year summary",
   description:
-    "Compute monthly or quarterly lump-sum tax advances (with art. 11 ust. 3 proportional social and 50% health deductions), expected monthly ZUS breakdowns, and the 60k/300k health-insurance threshold reconciliation for a tax year.",
+    "Compute monthly or quarterly lump-sum tax advances (with art. 11 ust. 3 proportional social and 50% health deductions), expected monthly ZUS dues from the ZUS Periods in force each month reconciled against recorded ZUS Payments, and the 60k/300k health-insurance threshold reconciliation for a tax year.",
   input: Schema.Struct({ year: TaxYear }),
   output: TaxYearSummary,
   failure: Schema.Never,
@@ -222,6 +244,8 @@ export const AccountingContracts = [
   ListZusPayments,
   RecordZusPayment,
   RemoveZusPayment,
+  ListZusPeriods,
+  ReplaceZusPeriods,
   GetTaxYearSummary,
   ExportJpkEwp,
   GetKsefConnection,

@@ -15,4 +15,12 @@ const reducedMotion = (query: string): MediaQueryList => ({
 
 window.matchMedia = reducedMotion;
 
+class InertResizeObserver implements ResizeObserver {
+  observe = () => undefined;
+  unobserve = () => undefined;
+  disconnect = () => undefined;
+}
+
+window.ResizeObserver = InertResizeObserver;
+
 afterEach(cleanup);

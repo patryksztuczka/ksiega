@@ -11,7 +11,6 @@ import {
   Nip,
   SettlementPeriod,
   TaxpayerProfile,
-  ZusRegime,
 } from "@ksiega/domain/accounting/taxpayer-profile";
 import { UserId } from "@ksiega/domain/identity/user";
 import { Effect, Layer, Option, Schema } from "effect";
@@ -31,10 +30,7 @@ const TaxpayerProfileRow = Schema.Struct({
   cashBasisPit: Schema.Boolean,
   settlementPeriod: SettlementPeriod,
   defaultRate: LumpSumRate,
-  zusRegime: ZusRegime,
-  voluntarySickness: Schema.Boolean,
   accidentRateBps: AccidentRateBps,
-  customSocialBaseGrosze: Schema.NullOr(NonNegativeGroszeFromSql),
   healthCalcMethod: HealthCalcMethod,
   priorYearRevenueGrosze: Schema.NullOr(NonNegativeGroszeFromSql),
   updatedAt: Schema.DateTimeUtcFromDate,
@@ -53,10 +49,7 @@ const UpsertTaxpayerProfileRow = Schema.Struct({
   cashBasisPit: Schema.Boolean,
   settlementPeriod: SettlementPeriod,
   defaultRate: LumpSumRate,
-  zusRegime: ZusRegime,
-  voluntarySickness: Schema.Boolean,
   accidentRateBps: AccidentRateBps,
-  customSocialBaseGrosze: Schema.NullOr(NonNegativeGrosze),
   healthCalcMethod: HealthCalcMethod,
   priorYearRevenueGrosze: Schema.NullOr(NonNegativeGrosze),
   updatedAt: Schema.DateTimeUtcFromDate,
@@ -76,8 +69,8 @@ export const TaxpayerProfileRepositoryLayer = Layer.effect(
         select
           "nip", "firstName", "lastName", "birthDate", "taxOfficeCode",
           "email", "phone", "isVatPayer", "cashBasisPit", "settlementPeriod",
-          "defaultRate", "zusRegime", "voluntarySickness", "accidentRateBps",
-          "customSocialBaseGrosze", "healthCalcMethod", "priorYearRevenueGrosze", "updatedAt"
+          "defaultRate", "accidentRateBps", "healthCalcMethod", "priorYearRevenueGrosze",
+          "updatedAt"
         from "taxpayer_profiles"
         where "ownerId" = ${ownerId}
       `,
@@ -100,18 +93,15 @@ export const TaxpayerProfileRepositoryLayer = Layer.effect(
           "cashBasisPit" = excluded."cashBasisPit",
           "settlementPeriod" = excluded."settlementPeriod",
           "defaultRate" = excluded."defaultRate",
-          "zusRegime" = excluded."zusRegime",
-          "voluntarySickness" = excluded."voluntarySickness",
           "accidentRateBps" = excluded."accidentRateBps",
-          "customSocialBaseGrosze" = excluded."customSocialBaseGrosze",
           "healthCalcMethod" = excluded."healthCalcMethod",
           "priorYearRevenueGrosze" = excluded."priorYearRevenueGrosze",
           "updatedAt" = excluded."updatedAt"
         returning
           "nip", "firstName", "lastName", "birthDate", "taxOfficeCode",
           "email", "phone", "isVatPayer", "cashBasisPit", "settlementPeriod",
-          "defaultRate", "zusRegime", "voluntarySickness", "accidentRateBps",
-          "customSocialBaseGrosze", "healthCalcMethod", "priorYearRevenueGrosze", "updatedAt"
+          "defaultRate", "accidentRateBps", "healthCalcMethod", "priorYearRevenueGrosze",
+          "updatedAt"
       `,
     });
 

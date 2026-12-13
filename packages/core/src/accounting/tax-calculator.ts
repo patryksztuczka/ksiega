@@ -12,14 +12,17 @@ import {
   RateBreakdown,
   TaxPeriodSummary,
   TaxYearSummary,
+  ZusReconciliation,
 } from "@ksiega/domain/accounting/tax-summary";
 import type { TaxpayerProfile } from "@ksiega/domain/accounting/taxpayer-profile";
 import { CalendarMonth } from "@ksiega/domain/accounting/zus-payment";
 import type { TaxYear, ZusPayment } from "@ksiega/domain/accounting/zus-payment";
+import type { ZusPeriod } from "@ksiega/domain/accounting/zus-period";
 import { Match } from "effect";
 
+import { zusCoverageOfMonth } from "./zus-period-rules.ts";
 import {
-  computeMonthlySocial,
+  computeSocialForSegments,
   healthBracketForRevenue,
   monthlyHealthGroszeForBracket,
   roundHalfUp,
@@ -143,12 +146,10 @@ export const computeTaxYearSummary = (
   profile: TaxpayerProfile | null,
   entries: ReadonlyArray<RevenueEntry>,
   payments: ReadonlyArray<ZusPayment>,
+  zusPeriods: ReadonlyArray<ZusPeriod>,
 ): TaxYearSummary => {
   const settlementPeriod = profile?.settlementPeriod ?? "monthly";
-  const zusRegime = profile?.zusRegime ?? "full";
-  const voluntarySickness = profile?.voluntarySickness ?? false;
   const accidentRateBps = profile?.accidentRateBps ?? 167;
-  const customSocialBaseGrosze = profile?.customSocialBaseGrosze ?? null;
   const healthCalcMethod = profile?.healthCalcMethod ?? "progressive";
   const priorYearRevenueGrosze = profile?.priorYearRevenueGrosze ?? 0;
 
@@ -162,14 +163,6 @@ export const computeTaxYearSummary = (
 
   const paymentsForContributionYear = payments.filter(
     (payment) => payment.contributionYear === year,
-  );
-
-  const monthlySocial = computeMonthlySocial(
-    zusRegime,
-    voluntarySickness,
-    accidentRateBps,
-    customSocialBaseGrosze,
-    parameters,
   );
 
   const periodDefs = buildPeriods(year, settlementPeriod);
@@ -257,6 +250,7 @@ export const computeTaxYearSummary = (
   let ytdRevenueGrosze = 0;
   let ytdSocialPaidGrosze = 0;
   let accruedMonthlyHealthGrosze = 0;
+  let coveredMonths = 0;
 
   for (let month = 1; month <= 12; month += 1) {
     const monthRevenue = yearEntries
@@ -276,9 +270,13 @@ export const computeTaxYearSummary = (
       healthCalcMethod === "simplified" ? priorYearRevenueGrosze : ytdRevenueForHealth;
 
     const healthBracket = healthBracketForRevenue(bracketBasis, parameters);
-    const healthGrosze = monthlyHealthGroszeForBracket(healthBracket, parameters);
+    const { regimes, segments } = zusCoverageOfMonth(zusPeriods, year, month);
+    const covered = segments.length > 0;
+    const monthlySocial = computeSocialForSegments(segments, accidentRateBps, parameters);
+    const healthGrosze = covered ? monthlyHealthGroszeForBracket(healthBracket, parameters) : 0;
 
     accruedMonthlyHealthGrosze += healthGrosze;
+    coveredMonths += covered ? 1 : 0;
 
     const paidForMonth = paymentsForContributionYear.filter(
       (payment) => payment.contributionMonth === month,
@@ -290,15 +288,16 @@ export const computeTaxYearSummary = (
 
     const totalDue = monthlySocial.socialTotalGrosze + monthlySocial.laborFundGrosze + healthGrosze;
 
-    const isPaid =
-      paidSocial >= monthlySocial.socialTotalGrosze &&
-      paidHealth >= healthGrosze &&
-      paidLaborFund >= monthlySocial.laborFundGrosze;
+    const socialBalance = paidSocial - monthlySocial.socialTotalGrosze;
+    const healthBalance = paidHealth - healthGrosze;
+    const laborFundBalance = paidLaborFund - monthlySocial.laborFundGrosze;
+    const isPaid = socialBalance >= 0 && healthBalance >= 0 && laborFundBalance >= 0;
 
     zusMonths.push(
       new ExpectedZusMonth({
         month: CalendarMonth.make(month),
         dueDate: dueDateForMonth(year, month),
+        regimes,
         ytdRevenueForHealthGrosze: Grosze.make(ytdRevenueForHealth),
         healthBracket,
         pensionGrosze: monthlySocial.pensionGrosze,
@@ -312,6 +311,9 @@ export const computeTaxYearSummary = (
         paidSocialGrosze: NonNegativeGrosze.make(paidSocial),
         paidHealthGrosze: NonNegativeGrosze.make(paidHealth),
         paidLaborFundGrosze: NonNegativeGrosze.make(paidLaborFund),
+        socialBalanceGrosze: Grosze.make(socialBalance),
+        healthBalanceGrosze: Grosze.make(healthBalance),
+        laborFundBalanceGrosze: Grosze.make(laborFundBalance),
         isPaid,
       }),
     );
@@ -338,7 +340,7 @@ export const computeTaxYearSummary = (
   const annualRevenueForHealth = Math.max(0, totalRevenueGrosze - totalSocialPaidGrosze);
   const annualBracket = healthBracketForRevenue(annualRevenueForHealth, parameters);
   const annualMonthlyHealth = monthlyHealthGroszeForBracket(annualBracket, parameters);
-  const expectedAnnualHealthGrosze = annualMonthlyHealth * 12;
+  const expectedAnnualHealthGrosze = annualMonthlyHealth * coveredMonths;
 
   const nextThresholdGrosze = Match.value(annualBracket).pipe(
     Match.when("up_to_60k", () => NonNegativeGrosze.make(parameters.healthTier1LimitGrosze)),
@@ -363,14 +365,34 @@ export const computeTaxYearSummary = (
     ),
   });
 
+  const zusDueGrosze = zusMonths.reduce((sum, month) => sum + month.totalDueGrosze, 0);
+
+  const zusPaidGrosze = paymentsForContributionYear.reduce(
+    (sum, payment) => sum + payment.socialGrosze + payment.healthGrosze + payment.laborFundGrosze,
+    0,
+  );
+
+  const monthBalance = (month: ExpectedZusMonth): number =>
+    month.socialBalanceGrosze + month.healthBalanceGrosze + month.laborFundBalanceGrosze;
+
+  const zusReconciliation = new ZusReconciliation({
+    dueGrosze: NonNegativeGrosze.make(zusDueGrosze),
+    paidGrosze: NonNegativeGrosze.make(zusPaidGrosze),
+    balanceGrosze: Grosze.make(zusPaidGrosze - zusDueGrosze),
+    underpaidMonths: zusMonths.flatMap((month) => (month.isPaid ? [] : [month.month])),
+    overpaidMonths: zusMonths.flatMap((month) =>
+      month.isPaid && monthBalance(month) > 0 ? [month.month] : [],
+    ),
+  });
+
   return new TaxYearSummary({
     year,
     profileConfigured: profile !== null,
     settlementPeriod,
-    zusRegime,
     statutoryYearSupported,
     periods,
     zusMonths,
+    zusReconciliation,
     healthSettlement,
     totalRevenueGrosze: Grosze.make(totalRevenueGrosze),
     totalTaxDuePln,

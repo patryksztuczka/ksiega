@@ -49,6 +49,8 @@ export {
   type ZusPaymentStoreApi,
 } from "./zus-payment.store.ts";
 
+export { ZusPeriodStore, type ZusPeriodStoreApi } from "./zus-period.store.ts";
+
 export {
   applyRateBps,
   computeMonthlySocial,

@@ -15,11 +15,13 @@ import {
   ImportKsefInvoices,
   ListRevenueEntries,
   ListZusPayments,
+  ListZusPeriods,
   LookupNbpRate,
   RecordZusPayment,
   RemoveKsefConnection,
   RemoveRevenueEntry,
   RemoveZusPayment,
+  ReplaceZusPeriods,
   SaveKsefConnection,
   SaveTaxpayerProfile,
   UpdateRevenueEntry,
@@ -105,6 +107,22 @@ export const AccountingCapabilities = [
       const summary = yield* TaxSummaryService;
 
       return yield* summary.removeZusPayment(user.id, id);
+    }),
+  ),
+  implement(ListZusPeriods, () =>
+    Effect.gen(function* () {
+      const user = yield* CurrentUser;
+      const summary = yield* TaxSummaryService;
+
+      return { periods: yield* summary.listZusPeriods(user.id) };
+    }),
+  ),
+  implement(ReplaceZusPeriods, (input) =>
+    Effect.gen(function* () {
+      const user = yield* CurrentUser;
+      const summary = yield* TaxSummaryService;
+
+      return { periods: yield* summary.replaceZusPeriods(user.id, input) };
     }),
   ),
   implement(GetTaxYearSummary, ({ year }) =>

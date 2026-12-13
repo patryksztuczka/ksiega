@@ -12,6 +12,7 @@ import type {
 } from "@ksiega/domain/accounting/revenue-entry";
 import type { TaxpayerProfileInput } from "@ksiega/domain/accounting/taxpayer-profile";
 import type { NewZusPayment, TaxYear, ZusPaymentId } from "@ksiega/domain/accounting/zus-payment";
+import type { ReplaceZusPeriodsInput } from "@ksiega/domain/accounting/zus-period";
 import { Atom } from "effect/reactivity";
 
 import { clientRuntime } from "../atom-runtime/index.ts";
@@ -22,6 +23,8 @@ const profileKeys = ["taxpayerProfile"];
 const revenueKeys = ["revenueEntries", "taxSummary"];
 
 const zusKeys = ["zusPayments", "taxSummary"];
+
+const zusPeriodKeys = ["zusPeriods", "taxSummary"];
 
 const ksefKeys = ["ksefConnection"];
 
@@ -80,6 +83,16 @@ export const removeZusPayment = Atom.family((id: ZusPaymentId) =>
   clientRuntime.fn(() => AccountingClient.use((client) => client.removeZusPayment(id)), {
     reactivityKeys: zusKeys,
   }),
+);
+
+export const zusPeriods = clientRuntime
+  .atom(AccountingClient.use((client) => client.listZusPeriods))
+  .pipe(Atom.withReactivity(zusPeriodKeys));
+
+export const replaceZusPeriods = clientRuntime.fn(
+  (input: ReplaceZusPeriodsInput) =>
+    AccountingClient.use((client) => client.replaceZusPeriods(input)),
+  { reactivityKeys: zusPeriodKeys },
 );
 
 export const taxYearSummary = Atom.family((year: TaxYear) =>

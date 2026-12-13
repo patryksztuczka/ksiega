@@ -1,4 +1,5 @@
 import { ZusPaymentNotFoundError } from "@ksiega/domain/accounting/accounting.errors";
+import type { ZusPeriodsOverlapError } from "@ksiega/domain/accounting/accounting.errors";
 import type { TaxYearSummary } from "@ksiega/domain/accounting/tax-summary";
 import type {
   NewZusPayment,
@@ -6,6 +7,7 @@ import type {
   ZusPayment,
   ZusPaymentId,
 } from "@ksiega/domain/accounting/zus-payment";
+import type { ReplaceZusPeriodsInput, ZusPeriod } from "@ksiega/domain/accounting/zus-period";
 import type { UserId } from "@ksiega/domain/identity/user";
 import { Context, DateTime, Effect, Layer, Option } from "effect";
 
@@ -13,6 +15,8 @@ import { RevenueEntryStore } from "./revenue-entry.store.ts";
 import { computeTaxYearSummary } from "./tax-calculator.ts";
 import { TaxpayerProfileStore } from "./taxpayer-profile.store.ts";
 import { ZusPaymentStore } from "./zus-payment.store.ts";
+import { orderZusPeriods } from "./zus-period-rules.ts";
+import { ZusPeriodStore } from "./zus-period.store.ts";
 
 export interface TaxSummaryServiceApi {
   readonly listZusPayments: (
@@ -24,6 +28,11 @@ export interface TaxSummaryServiceApi {
     ownerId: UserId,
     id: ZusPaymentId,
   ) => Effect.Effect<void, ZusPaymentNotFoundError>;
+  readonly listZusPeriods: (ownerId: UserId) => Effect.Effect<ReadonlyArray<ZusPeriod>>;
+  readonly replaceZusPeriods: (
+    ownerId: UserId,
+    input: ReplaceZusPeriodsInput,
+  ) => Effect.Effect<ReadonlyArray<ZusPeriod>, ZusPeriodsOverlapError>;
   readonly getTaxYearSummary: (ownerId: UserId, year: TaxYear) => Effect.Effect<TaxYearSummary>;
 }
 
@@ -34,6 +43,7 @@ export class TaxSummaryService extends Context.Service<TaxSummaryService, TaxSum
       const profiles = yield* TaxpayerProfileStore;
       const entries = yield* RevenueEntryStore;
       const zusPayments = yield* ZusPaymentStore;
+      const zusPeriods = yield* ZusPeriodStore;
 
       const listZusPayments = Effect.fn("TaxSummaryService.listZusPayments")(function* (
         ownerId: UserId,
@@ -62,23 +72,52 @@ export class TaxSummaryService extends Context.Service<TaxSummaryService, TaxSum
         }
       });
 
+      const listZusPeriods = Effect.fn("TaxSummaryService.listZusPeriods")(function* (
+        ownerId: UserId,
+      ) {
+        return yield* zusPeriods.listByOwner(ownerId);
+      });
+
+      const replaceZusPeriods = Effect.fn("TaxSummaryService.replaceZusPeriods")(function* (
+        ownerId: UserId,
+        input: ReplaceZusPeriodsInput,
+      ) {
+        const ordered = yield* Effect.fromResult(orderZusPeriods(input.periods));
+
+        return yield* zusPeriods.replaceAll(ownerId, ordered);
+      });
+
       const getTaxYearSummary = Effect.fn("TaxSummaryService.getTaxYearSummary")(function* (
         ownerId: UserId,
         year: TaxYear,
       ) {
-        const [profile, yearEntries, yearPayments] = yield* Effect.all(
+        const [profile, yearEntries, yearPayments, periods] = yield* Effect.all(
           [
             profiles.findByOwner(ownerId),
             entries.listByOwnerAndYear(ownerId, year),
             zusPayments.listByOwnerForTaxYear(ownerId, year),
+            zusPeriods.listByOwner(ownerId),
           ],
-          { concurrency: 3 },
+          { concurrency: 4 },
         );
 
-        return computeTaxYearSummary(year, Option.getOrNull(profile), yearEntries, yearPayments);
+        return computeTaxYearSummary(
+          year,
+          Option.getOrNull(profile),
+          yearEntries,
+          yearPayments,
+          periods,
+        );
       });
 
-      return { listZusPayments, recordZusPayment, removeZusPayment, getTaxYearSummary };
+      return {
+        listZusPayments,
+        recordZusPayment,
+        removeZusPayment,
+        listZusPeriods,
+        replaceZusPeriods,
+        getTaxYearSummary,
+      };
     }),
   },
 ) {

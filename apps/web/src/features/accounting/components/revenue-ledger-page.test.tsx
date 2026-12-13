@@ -8,7 +8,11 @@ import {
   RevenueEntry,
   RevenueEntryId,
 } from "@ksiega/domain/accounting/revenue-entry";
-import { HealthInsuranceSettlement, TaxYearSummary } from "@ksiega/domain/accounting/tax-summary";
+import {
+  HealthInsuranceSettlement,
+  TaxYearSummary,
+  ZusReconciliation,
+} from "@ksiega/domain/accounting/tax-summary";
 import { TaxYear } from "@ksiega/domain/accounting/zus-payment";
 import { render, screen } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
@@ -24,10 +28,16 @@ const makeSummary = (totalRevenueGrosze: number) =>
     year: TaxYear.make(2026),
     profileConfigured: true,
     settlementPeriod: "monthly",
-    zusRegime: "full",
     statutoryYearSupported: true,
     periods: [],
     zusMonths: [],
+    zusReconciliation: new ZusReconciliation({
+      dueGrosze: NonNegativeGrosze.make(0),
+      paidGrosze: NonNegativeGrosze.make(0),
+      balanceGrosze: Grosze.make(0),
+      underpaidMonths: [],
+      overpaidMonths: [],
+    }),
     healthSettlement: new HealthInsuranceSettlement({
       ytdRevenueMinusSocialGrosze: Grosze.make(totalRevenueGrosze),
       currentBracket: "up_to_60k",

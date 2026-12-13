@@ -132,7 +132,7 @@ export const RecordZusPaymentForm = ({ year, prefill, onRecord }: RecordZusPayme
           <Input
             id="zus-social"
             className="font-mono"
-            placeholder="1788,29"
+            placeholder="0,00"
             value={social}
             onChange={(event) => setSocial(event.target.value)}
           />
@@ -142,7 +142,7 @@ export const RecordZusPaymentForm = ({ year, prefill, onRecord }: RecordZusPayme
           <Input
             id="zus-health"
             className="font-mono"
-            placeholder="498,35"
+            placeholder="0,00"
             value={health}
             onChange={(event) => setHealth(event.target.value)}
           />
@@ -152,7 +152,7 @@ export const RecordZusPaymentForm = ({ year, prefill, onRecord }: RecordZusPayme
           <Input
             id="zus-fp"
             className="font-mono"
-            placeholder="138,47"
+            placeholder="0,00"
             value={laborFund}
             onChange={(event) => setLaborFund(event.target.value)}
           />

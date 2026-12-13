@@ -121,10 +121,16 @@ describe("session expiry", () => {
       year: 2026,
       profileConfigured: true,
       settlementPeriod: "monthly",
-      zusRegime: "full",
       statutoryYearSupported: true,
       periods: [],
       zusMonths: [],
+      zusReconciliation: {
+        dueGrosze: 0,
+        paidGrosze: 0,
+        balanceGrosze: 0,
+        underpaidMonths: [],
+        overpaidMonths: [],
+      },
       healthSettlement: {
         ytdRevenueMinusSocialGrosze: 1_000_000,
         currentBracket: "up_to_60k",

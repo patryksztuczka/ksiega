@@ -8,6 +8,7 @@ import type {
   RevenueEntryNotFoundError,
   TaxpayerProfileRequiredError,
   ZusPaymentNotFoundError,
+  ZusPeriodsOverlapError,
 } from "@ksiega/domain/accounting/accounting.errors";
 import type { JpkEwpExport, JpkEwpExportRequest } from "@ksiega/domain/accounting/jpk-ewp";
 import type {
@@ -38,6 +39,7 @@ import type {
   ZusPayment,
   ZusPaymentId,
 } from "@ksiega/domain/accounting/zus-payment";
+import type { ReplaceZusPeriodsInput, ZusPeriod } from "@ksiega/domain/accounting/zus-period";
 import { UnauthorizedError } from "@ksiega/domain/identity/authentication.errors";
 import { Context, Effect, Schema } from "effect";
 
@@ -77,6 +79,10 @@ export interface AccountingClientApi {
   readonly removeZusPayment: (
     id: ZusPaymentId,
   ) => Effect.Effect<void, ZusPaymentNotFoundError | AccountingClientError>;
+  readonly listZusPeriods: Effect.Effect<ReadonlyArray<ZusPeriod>, AccountingClientError>;
+  readonly replaceZusPeriods: (
+    input: ReplaceZusPeriodsInput,
+  ) => Effect.Effect<ReadonlyArray<ZusPeriod>, ZusPeriodsOverlapError | AccountingClientError>;
   readonly getTaxYearSummary: (
     year: TaxYear,
   ) => Effect.Effect<TaxYearSummary, AccountingClientError>;
@@ -132,6 +138,8 @@ export const reportingSessionExpiry = (client: AccountingClientApi) =>
       listZusPayments: (year) => report(client.listZusPayments(year)),
       recordZusPayment: (input) => report(client.recordZusPayment(input)),
       removeZusPayment: (id) => report(client.removeZusPayment(id)),
+      listZusPeriods: report(client.listZusPeriods),
+      replaceZusPeriods: (input) => report(client.replaceZusPeriods(input)),
       getTaxYearSummary: (year) => report(client.getTaxYearSummary(year)),
       exportJpkEwp: (request) => report(client.exportJpkEwp(request)),
       getKsefConnection: report(client.getKsefConnection),

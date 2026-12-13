@@ -22,7 +22,6 @@ import type {
   HealthCalcMethod,
   SettlementPeriod,
   TaxpayerProfile,
-  ZusRegime,
 } from "@ksiega/domain/accounting/taxpayer-profile";
 import { Button } from "@ksiega/ui/components/button";
 import {
@@ -45,17 +44,10 @@ import {
   formatLumpSumRate,
   healthCalcMethodLabel,
   settlementPeriodLabel,
-  zusRegimeLabel,
 } from "./accounting-format.ts";
+import { ZusPeriodsCard } from "./zus-periods-card.tsx";
 
 const SETTLEMENT_PERIODS: ReadonlyArray<SettlementPeriod> = ["monthly", "quarterly"];
-
-const ZUS_REGIMES: ReadonlyArray<ZusRegime> = [
-  "ulga_na_start",
-  "preferential",
-  "maly_zus_plus",
-  "full",
-];
 
 const HEALTH_METHODS: ReadonlyArray<HealthCalcMethod> = ["progressive", "simplified"];
 
@@ -76,20 +68,9 @@ const TaxpayerProfileForm = ({ initial }: { readonly initial: TaxpayerProfile | 
   );
 
   const [defaultRate, setDefaultRate] = useState<LumpSumRate>(initial?.defaultRate ?? "12");
-  const [zusRegime, setZusRegime] = useState<ZusRegime>(initial?.zusRegime ?? "full");
-
-  const [voluntarySickness, setVoluntarySickness] = useState<boolean>(
-    initial?.voluntarySickness ?? false,
-  );
 
   const [accidentPercent, setAccidentPercent] = useState<string>(
     ((initial?.accidentRateBps ?? 167) / 100).toFixed(2).replace(".", ","),
-  );
-
-  const [customSocialBase, setCustomSocialBase] = useState<string>(
-    initial?.customSocialBaseGrosze === null || initial?.customSocialBaseGrosze === undefined
-      ? ""
-      : formatGroszeDecimal(initial.customSocialBaseGrosze).replace(".", ","),
   );
 
   const [healthCalcMethod, setHealthCalcMethod] = useState<HealthCalcMethod>(
@@ -149,20 +130,6 @@ const TaxpayerProfileForm = ({ initial }: { readonly initial: TaxpayerProfile | 
       return;
     }
 
-    const customBaseParsed =
-      customSocialBase.trim() === "" ? Option.none() : parseDecimalToGrosze(customSocialBase);
-
-    if (
-      zusRegime === "maly_zus_plus" &&
-      (Option.isNone(customBaseParsed) || customBaseParsed.value <= 0)
-    ) {
-      setValidationError(
-        "Dla Małego ZUS Plus podaj miesięczną podstawę wymiaru składek społecznych.",
-      );
-
-      return;
-    }
-
     const priorRevParsed =
       priorYearRevenue.trim() === "" ? Option.none() : parseDecimalToGrosze(priorYearRevenue);
 
@@ -196,13 +163,7 @@ const TaxpayerProfileForm = ({ initial }: { readonly initial: TaxpayerProfile | 
       cashBasisPit,
       settlementPeriod,
       defaultRate,
-      zusRegime,
-      voluntarySickness,
       accidentRateBps: AccidentRateBps.make(accidentGrosze.value),
-      customSocialBaseGrosze:
-        Option.isSome(customBaseParsed) && customBaseParsed.value >= 0
-          ? NonNegativeGrosze.make(customBaseParsed.value)
-          : null,
       healthCalcMethod,
       priorYearRevenueGrosze:
         Option.isSome(priorRevParsed) && priorRevParsed.value >= 0
@@ -321,7 +282,7 @@ const TaxpayerProfileForm = ({ initial }: { readonly initial: TaxpayerProfile | 
           <CardTitle>Parametry ryczałtu i składek ZUS</CardTitle>
           <CardDescription>
             Wpływają na wyliczanie zaliczek, kwot przelewów ZUS, kwoty netto/brutto przy imporcie
-            KSeF oraz znacznik Kasowy_PIT.
+            KSeF oraz znacznik Kasowy_PIT. Rodzaj składek ZUS ustawiasz w okresach ZUS poniżej.
           </CardDescription>
         </CardHeader>
         <CardContent className="grid gap-4">
@@ -367,28 +328,6 @@ const TaxpayerProfileForm = ({ initial }: { readonly initial: TaxpayerProfile | 
             </div>
 
             <div className="grid gap-1.5">
-              <Label htmlFor="prof-zus">Rodzaj składek ZUS</Label>
-              <select
-                id="prof-zus"
-                value={zusRegime}
-                onChange={(event) => {
-                  const found = ZUS_REGIMES.find((item) => item === event.target.value);
-
-                  if (found !== undefined) setZusRegime(found);
-                }}
-                className="h-9 rounded-md border bg-background px-2.5 text-sm"
-              >
-                {ZUS_REGIMES.map((regime) => (
-                  <option key={regime} value={regime}>
-                    {zusRegimeLabel(regime)}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-
-          <div className="grid gap-3 sm:grid-cols-3">
-            <div className="grid gap-1.5">
               <Label htmlFor="prof-accident">Stopa wypadkowa (%)</Label>
               <Input
                 id="prof-accident"
@@ -397,7 +336,9 @@ const TaxpayerProfileForm = ({ initial }: { readonly initial: TaxpayerProfile | 
                 onChange={(event) => setAccidentPercent(event.target.value)}
               />
             </div>
+          </div>
 
+          <div className="grid gap-3 sm:grid-cols-3">
             <div className="grid gap-1.5">
               <Label htmlFor="prof-health-method">Sposób opłacania składki zdrowotnej</Label>
               <select
@@ -430,19 +371,6 @@ const TaxpayerProfileForm = ({ initial }: { readonly initial: TaxpayerProfile | 
                 />
               </div>
             ) : undefined}
-
-            {zusRegime === "maly_zus_plus" ? (
-              <div className="grid gap-1.5">
-                <Label htmlFor="prof-custom-base">Podstawa Mały ZUS Plus (PLN)</Label>
-                <Input
-                  id="prof-custom-base"
-                  className="font-mono"
-                  placeholder="2500,00"
-                  value={customSocialBase}
-                  onChange={(event) => setCustomSocialBase(event.target.value)}
-                />
-              </div>
-            ) : undefined}
           </div>
 
           <div className="flex flex-wrap gap-6 pt-1">
@@ -452,13 +380,6 @@ const TaxpayerProfileForm = ({ initial }: { readonly initial: TaxpayerProfile | 
                 onCheckedChange={(checked) => setIsVatPayer(checked === true)}
               />
               Czynny podatnik VAT (przychód = netto z KSeF)
-            </label>
-            <label className="flex items-center gap-2 text-sm">
-              <Checkbox
-                checked={voluntarySickness}
-                onCheckedChange={(checked) => setVoluntarySickness(checked === true)}
-              />
-              Dobrowolna składka chorobowa (2,45%)
             </label>
             <label className="flex items-center gap-2 text-sm">
               <Checkbox
@@ -504,5 +425,10 @@ export const TaxpayerProfilePage = () => {
     return <p className="text-sm text-muted-foreground">Wczytywanie profilu podatnika…</p>;
   }
 
-  return <TaxpayerProfileForm key={profile?.nip ?? "new"} initial={profile} />;
+  return (
+    <div className="grid gap-6">
+      <TaxpayerProfileForm key={profile?.nip ?? "new"} initial={profile} />
+      <ZusPeriodsCard />
+    </div>
+  );
 };

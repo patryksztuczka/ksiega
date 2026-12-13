@@ -4,6 +4,7 @@ import {
   RevenueEntryStore,
   TaxpayerProfileStore,
   ZusPaymentStore,
+  ZusPeriodStore,
 } from "@ksiega/core/accounting";
 import {
   CurrencyCode,
@@ -29,6 +30,7 @@ import {
   Nip,
 } from "@ksiega/domain/accounting/taxpayer-profile";
 import { CalendarMonth, TaxYear } from "@ksiega/domain/accounting/zus-payment";
+import type { ZusPeriodInput } from "@ksiega/domain/accounting/zus-period";
 import { UserId } from "@ksiega/domain/identity/user";
 import { DateTime, Effect, Layer, Option } from "effect";
 import { SqlClient } from "effect/sql";
@@ -50,6 +52,18 @@ const seedUsers = Effect.gen(function* () {
     values ('user-alice', 'Alice', 'alice@example.com', true),
            ('user-bob', 'Bob', 'bob@example.com', true)
   `;
+});
+
+const zusPeriod = (
+  regime: ZusPeriodInput["regime"],
+  startDate: string,
+  endDate: string | null,
+): ZusPeriodInput => ({
+  regime,
+  startDate: IsoDate.make(startDate),
+  endDate: endDate === null ? null : IsoDate.make(endDate),
+  voluntarySickness: regime === "full",
+  customSocialBaseGrosze: regime === "maly_zus_plus" ? NonNegativeGrosze.make(250_000) : null,
 });
 
 const AccountingStoresOnPostgres = AccountingRepositoryLayer.pipe(
@@ -77,10 +91,7 @@ describe("Accounting stores on Postgres", () => {
             cashBasisPit: false,
             settlementPeriod: "monthly",
             defaultRate: "12",
-            zusRegime: "full",
-            voluntarySickness: true,
             accidentRateBps: AccidentRateBps.make(167),
-            customSocialBaseGrosze: null,
             healthCalcMethod: "progressive",
             priorYearRevenueGrosze: NonNegativeGrosze.make(15_000_000),
           },
@@ -105,10 +116,7 @@ describe("Accounting stores on Postgres", () => {
             cashBasisPit: true,
             settlementPeriod: "quarterly",
             defaultRate: "8.5",
-            zusRegime: "preferential",
-            voluntarySickness: false,
             accidentRateBps: AccidentRateBps.make(167),
-            customSocialBaseGrosze: null,
             healthCalcMethod: "simplified",
             priorYearRevenueGrosze: NonNegativeGrosze.make(5_000_000),
           },
@@ -239,6 +247,62 @@ describe("Accounting stores on Postgres", () => {
 
         yield* ksef.remove(alice);
         assert.isTrue(Option.isNone(yield* ksef.findByOwner(alice)));
+      }),
+    );
+
+    it.effect("replaces an owner's ZUS Periods and lists them by start date", () =>
+      Effect.gen(function* () {
+        const periods = yield* ZusPeriodStore;
+
+        yield* periods.replaceAll(bob, [zusPeriod("full", "2020-01-01", null)]);
+
+        const first = yield* periods.replaceAll(alice, [
+          zusPeriod("full", "2024-11-01", null),
+          zusPeriod("ulga_na_start", "2022-05-01", "2022-10-31"),
+          zusPeriod("preferential", "2022-11-01", "2024-10-31"),
+        ]);
+
+        assert.deepStrictEqual(
+          first.map(({ regime, startDate, endDate }): ReadonlyArray<string | null> => [
+            regime,
+            startDate,
+            endDate,
+          ]),
+          [
+            ["ulga_na_start", "2022-05-01", "2022-10-31"],
+            ["preferential", "2022-11-01", "2024-10-31"],
+            ["full", "2024-11-01", null],
+          ],
+        );
+        assert.strictEqual(first[2]?.voluntarySickness, true);
+
+        yield* periods.replaceAll(alice, [zusPeriod("maly_zus_plus", "2025-01-01", null)]);
+
+        const replaced = yield* periods.listByOwner(alice);
+
+        assert.deepStrictEqual(
+          replaced.map(
+            ({
+              regime,
+              startDate,
+              customSocialBaseGrosze,
+            }): ReadonlyArray<string | number | null> => [
+              regime,
+              startDate,
+              customSocialBaseGrosze,
+            ],
+          ),
+          [["maly_zus_plus", "2025-01-01", 250_000]],
+        );
+
+        assert.deepStrictEqual(
+          (yield* periods.listByOwner(bob)).map(({ startDate }) => startDate),
+          ["2020-01-01"],
+        );
+
+        yield* periods.replaceAll(alice, []);
+
+        assert.strictEqual((yield* periods.listByOwner(alice)).length, 0);
       }),
     );
   });

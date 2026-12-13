@@ -45,8 +45,16 @@ An actual social security, health insurance, or Labor Fund transfer paid to ZUS 
 _Avoid_: ZUS bill, social security expense
 
 **ZUS Regime**:
-The entrepreneur's active social contribution scheme (Ulga na start, Preferential ZUS, Small ZUS Plus, or Full ZUS), together with voluntary sickness coverage and accident rate, used to estimate monthly dues.
+One of the four social contribution schemes a sole proprietor can be on: Ulga na start, Preferential ZUS, Mały ZUS Plus, or Full ZUS. It decides the social contribution base and nothing else.
 _Avoid_: ZUS plan, tier
+
+**ZUS Period**:
+A date range, open-ended or closed, during which one ZUS Regime applied, with its voluntary sickness choice and, for Mały ZUS Plus, its own social base. Periods never overlap, and the months they cover decide which ZUS dues a year owes. See [Accounting](./accounting.md).
+_Avoid_: ZUS history entry, regime change
+
+**ZUS Reconciliation**:
+Expected ZUS dues for a tax year compared with the ZUS Payments recorded for the same contribution months: the balance per month and component, the year total, and which months are underpaid or overpaid.
+_Avoid_: ZUS balance, ZUS arrears report
 
 **Tax Settlement Period**:
 One monthly or quarterly window in a tax year for which lump-sum tax advances are computed from Revenue Entries and paid ZUS Payments.
@@ -69,4 +77,4 @@ A sales invoice retrieved from KSeF 2.0 together with its metadata and optional 
 _Avoid_: Remote invoice, e-invoice
 
 **User**:
-Owned by Identity. For Accounting, the sole proprietor who owns a Taxpayer Profile, Revenue Entries, ZUS Payments, and KSeF Connection, referenced by id. See [Identity](../identity/GLOSSARY.md).
+Owned by Identity. For Accounting, the sole proprietor who owns a Taxpayer Profile, Revenue Entries, ZUS Periods, ZUS Payments, and KSeF Connection, referenced by id. See [Identity](../identity/GLOSSARY.md).

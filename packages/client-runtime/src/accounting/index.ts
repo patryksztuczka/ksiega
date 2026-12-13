@@ -19,6 +19,7 @@ export {
   removeKsefConnection,
   removeRevenueEntry,
   removeZusPayment,
+  replaceZusPeriods,
   revenueEntries,
   saveKsefConnection,
   saveTaxpayerProfile,
@@ -26,4 +27,5 @@ export {
   taxYearSummary,
   updateRevenueEntry,
   zusPayments,
+  zusPeriods,
 } from "./accounting.atoms.ts";

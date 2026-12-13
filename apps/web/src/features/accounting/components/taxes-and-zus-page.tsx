@@ -24,15 +24,19 @@ import { RecordZusPaymentForm } from "../forms/record-zus-payment-form.tsx";
 import type { ZusPrefill } from "../forms/record-zus-payment-form.tsx";
 import {
   accountingFailureMessage,
+  balanceTone,
   formatLumpSumRate,
   formatPlnGrosze,
+  formatSignedPlnGrosze,
   formatWholePln,
   healthBracketLabel,
+  monthBalanceGrosze,
   monthNamePl,
   settlementPeriodLabel,
   zusRegimeLabel,
 } from "./accounting-format.ts";
 import { useSelectedTaxYear } from "./accounting-shell.tsx";
+import { ZusReconciliationCard } from "./zus-reconciliation-card.tsx";
 
 const ZusPaymentRow = ({ payment }: { readonly payment: ZusPayment }) => {
   const [removed, remove] = useAtom(removeZusPayment(payment.id), { mode: "promiseExit" });
@@ -107,12 +111,21 @@ export const TaxesAndZusPage = () => {
         <>
           {!summary.profileConfigured ? (
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm">
-              <span>
-                Brak profilu podatnika — wyliczenia używają domyślnie Dużego ZUS i rozliczenia
-                miesięcznego.
-              </span>
+              <span>Brak profilu podatnika — wyliczenia używają rozliczenia miesięcznego.</span>
               <Button asChild size="sm" variant="outline">
                 <Link to={`/profil?rok=${String(year)}`}>Skonfiguruj profil</Link>
+              </Button>
+            </div>
+          ) : undefined}
+
+          {summary.zusMonths.every((item) => item.regimes.length === 0) ? (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm">
+              <span>
+                Żaden okres ZUS nie obejmuje {year} r., więc należne składki ZUS wynoszą 0 zł. Dodaj
+                okresy ZUS w profilu podatnika.
+              </span>
+              <Button asChild size="sm" variant="outline">
+                <Link to={`/profil?rok=${String(year)}`}>Okresy ZUS</Link>
               </Button>
             </div>
           ) : undefined}
@@ -128,8 +141,7 @@ export const TaxesAndZusPage = () => {
             <CardHeader>
               <CardTitle>Składka zdrowotna i progi przychodu ({year})</CardTitle>
               <CardDescription>
-                {zusRegimeLabel(summary.zusRegime)} · Rozliczenie:{" "}
-                {settlementPeriodLabel(summary.settlementPeriod)}
+                Rozliczenie ryczałtu: {settlementPeriodLabel(summary.settlementPeriod)}
               </CardDescription>
             </CardHeader>
             <CardContent className="grid gap-4">
@@ -281,8 +293,9 @@ export const TaxesAndZusPage = () => {
             <CardHeader>
               <CardTitle>Składki ZUS — należne miesięcznie ({year})</CardTitle>
               <CardDescription>
-                Kliknij „Wypełnij przelew”, aby zaksięgować faktyczną wpłatę ZUS i uwzględnić ją w
-                odliczeniach ryczałtu.
+                Składki wynikają z okresów ZUS obowiązujących w danym miesiącu. Saldo to wpłaty
+                minus należność. Kliknij „Wypełnij przelew”, aby zaksięgować faktyczną wpłatę ZUS i
+                uwzględnić ją w odliczeniach ryczałtu.
               </CardDescription>
             </CardHeader>
             <CardContent className="overflow-x-auto">
@@ -291,10 +304,12 @@ export const TaxesAndZusPage = () => {
                   <tr className="border-b text-xs text-muted-foreground">
                     <th className="px-2 py-2">Miesiąc</th>
                     <th className="px-2 py-2">Termin</th>
+                    <th className="px-2 py-2">Okres ZUS</th>
                     <th className="px-2 py-2 text-right">Społeczne</th>
                     <th className="px-2 py-2 text-right">Fundusz Pracy</th>
                     <th className="px-2 py-2 text-right">Zdrowotna</th>
                     <th className="px-2 py-2 text-right">Razem ZUS</th>
+                    <th className="px-2 py-2 text-right">Saldo</th>
                     <th className="px-2 py-2">Status</th>
                     <th className="px-2 py-2 text-right">Akcja</th>
                   </tr>
@@ -305,6 +320,13 @@ export const TaxesAndZusPage = () => {
                       <td className="px-2 py-2 text-xs font-medium">{monthNamePl(item.month)}</td>
                       <td className="px-2 py-2 font-mono text-xs text-muted-foreground">
                         {item.dueDate}
+                      </td>
+                      <td className="px-2 py-2 text-xs">
+                        {item.regimes.length === 0 ? (
+                          <span className="text-muted-foreground">—</span>
+                        ) : (
+                          item.regimes.map(zusRegimeLabel).join(", ")
+                        )}
                       </td>
                       <td className="px-2 py-2 text-right font-mono text-xs tabular-nums">
                         {formatPlnGrosze(item.socialTotalGrosze)}
@@ -318,8 +340,15 @@ export const TaxesAndZusPage = () => {
                       <td className="px-2 py-2 text-right font-mono text-xs font-semibold tabular-nums">
                         {formatPlnGrosze(item.totalDueGrosze)}
                       </td>
+                      <td
+                        className={`px-2 py-2 text-right font-mono text-xs tabular-nums ${balanceTone(monthBalanceGrosze(item))}`}
+                      >
+                        {formatSignedPlnGrosze(monthBalanceGrosze(item))}
+                      </td>
                       <td className="px-2 py-2 text-xs">
-                        {item.isPaid ? (
+                        {item.regimes.length === 0 && item.totalDueGrosze === 0 ? (
+                          <span className="text-muted-foreground">Poza okresem ZUS</span>
+                        ) : item.isPaid ? (
                           <span className="font-medium text-emerald-700 dark:text-emerald-400">
                             Opłacono
                           </span>
@@ -331,6 +360,7 @@ export const TaxesAndZusPage = () => {
                         <Button
                           variant="outline"
                           size="sm"
+                          disabled={item.regimes.length === 0}
                           onClick={() => {
                             setPrefill({
                               month: item.month,
@@ -350,6 +380,12 @@ export const TaxesAndZusPage = () => {
               </table>
             </CardContent>
           </Card>
+
+          <ZusReconciliationCard
+            year={year}
+            reconciliation={summary.zusReconciliation}
+            months={summary.zusMonths}
+          />
 
           <div className="grid gap-3">
             <h2 className="text-base font-semibold">Zaksięguj wpłatę ZUS</h2>

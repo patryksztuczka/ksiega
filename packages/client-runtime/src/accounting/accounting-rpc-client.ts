@@ -48,6 +48,15 @@ export const AccountingRpcClientLayer = Layer.effect(
         client.recordZusPayment(input).pipe(Effect.catchTags(catchTransport)),
       removeZusPayment: (id) =>
         client.removeZusPayment({ id }).pipe(Effect.catchTags(catchTransport)),
+      listZusPeriods: client.listZusPeriods({}).pipe(
+        Effect.map(({ periods }) => periods),
+        Effect.catchTags(catchTransport),
+      ),
+      replaceZusPeriods: (input) =>
+        client.replaceZusPeriods(input).pipe(
+          Effect.map(({ periods }) => periods),
+          Effect.catchTags(catchTransport),
+        ),
       getTaxYearSummary: (year) =>
         client.getTaxYearSummary({ year }).pipe(Effect.catchTags(catchTransport)),
       exportJpkEwp: (request) =>

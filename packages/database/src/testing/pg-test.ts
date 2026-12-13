@@ -13,7 +13,7 @@ const startPostgres = Effect.acquireRelease(
   (container) => Effect.promise(() => container.stop()),
 );
 
-const PgClientOnContainerLayer = Layer.unwrap(
+export const PgContainerLayer = Layer.unwrap(
   Effect.map(startPostgres, (container) =>
     PgClient.layer({ url: Redacted.make(container.getConnectionUri()) }),
   ),
@@ -23,4 +23,4 @@ const MigrationsLayer = Layer.effectDiscard(Migrator.make({})({ loader: sqlFileM
   Layer.provide(NodeServices.layer),
 );
 
-export const PgTestLayer = MigrationsLayer.pipe(Layer.provideMerge(PgClientOnContainerLayer));
+export const PgTestLayer = MigrationsLayer.pipe(Layer.provideMerge(PgContainerLayer));

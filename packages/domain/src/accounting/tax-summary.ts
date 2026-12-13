@@ -1,8 +1,9 @@
 import { Schema } from "effect";
 
 import { Grosze, IsoDate, LumpSumRate, NonNegativeGrosze } from "./money.ts";
-import { SettlementPeriod, ZusRegime } from "./taxpayer-profile.ts";
+import { SettlementPeriod } from "./taxpayer-profile.ts";
 import { CalendarMonth, TaxYear } from "./zus-payment.ts";
+import { ZusRegime } from "./zus-period.ts";
 
 export const HealthBracket = Schema.Literals(["up_to_60k", "60k_to_300k", "over_300k"]);
 
@@ -44,6 +45,7 @@ export class ExpectedZusMonth extends Schema.Class<
 >("ExpectedZusMonth")({
   month: CalendarMonth,
   dueDate: IsoDate,
+  regimes: Schema.Array(ZusRegime),
   ytdRevenueForHealthGrosze: Grosze,
   healthBracket: HealthBracket,
   pensionGrosze: NonNegativeGrosze,
@@ -57,7 +59,21 @@ export class ExpectedZusMonth extends Schema.Class<
   paidSocialGrosze: NonNegativeGrosze,
   paidHealthGrosze: NonNegativeGrosze,
   paidLaborFundGrosze: NonNegativeGrosze,
+  socialBalanceGrosze: Grosze,
+  healthBalanceGrosze: Grosze,
+  laborFundBalanceGrosze: Grosze,
   isPaid: Schema.Boolean,
+}) {}
+
+export class ZusReconciliation extends Schema.Class<
+  ZusReconciliation,
+  { readonly brand: unique symbol }
+>("ZusReconciliation")({
+  dueGrosze: NonNegativeGrosze,
+  paidGrosze: NonNegativeGrosze,
+  balanceGrosze: Grosze,
+  underpaidMonths: Schema.Array(CalendarMonth),
+  overpaidMonths: Schema.Array(CalendarMonth),
 }) {}
 
 export class HealthInsuranceSettlement extends Schema.Class<
@@ -80,10 +96,10 @@ export class TaxYearSummary extends Schema.Class<TaxYearSummary, { readonly bran
   year: TaxYear,
   profileConfigured: Schema.Boolean,
   settlementPeriod: SettlementPeriod,
-  zusRegime: ZusRegime,
   statutoryYearSupported: Schema.Boolean,
   periods: Schema.Array(TaxPeriodSummary),
   zusMonths: Schema.Array(ExpectedZusMonth),
+  zusReconciliation: ZusReconciliation,
   healthSettlement: HealthInsuranceSettlement,
   totalRevenueGrosze: Grosze,
   totalTaxDuePln: Schema.Int,
