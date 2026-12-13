@@ -181,8 +181,6 @@ The id is the package's import path without the `@`, then the path below `src`, 
 | `packages/<adapter>/src` | `ksiega/<adapter>/` | `ksiega/auth/Auth`                   |
 | `packages/domain/src`    | `ksiega/domain/`    | `ksiega/domain/identity/CurrentUser` |
 
-`scripts/init.mjs` renames the `ksiega` prefix with the project.
-
 ### structure.web: the browser app
 
 ```

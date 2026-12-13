@@ -4,15 +4,15 @@ This file is the repo law for agents and contributors: what the project is for, 
 
 ## Project thesis
 
-`ksiega` is a starting point for a TypeScript product built on Effect v4 end to end: an api that runs as a Node server in a container, a React SPA served by the same server, a Node CLI, and Postgres from any provider, deployed as one Alchemy stack. A Cloudflare Workers host ships as the alternative. The todos and sign-in examples are there to be replaced.
+`ksiega` is a personal electronic accounting tool for a sole proprietorship in Poland (JDG on lump-sum tax / ryczałt). It records the revenue register (ewidencja przychodów) in Postgres according to the Ministry of Finance regulation of 6 September 2025 (Dz.U. z 2025 r. poz. 1294), calculates lump-sum tax summaries, and exports `JPK_EWP(4).xml` validated against the official XSD for manual submission through Klient JPK WEB, with room for KSeF invoice import and `JPK_ST(1)` fixed-asset reporting. The `todos` example remains temporarily as a working reference context until replaced by the first accounting context.
+
+Every operation is one Effect v4 contract served over Effect RPC (`/api/rpc`) and MCP (`/api/mcp`, including code mode) by one Cloudflare Worker (`apps/infra/src/worker.ts`) that also serves the React SPA (`apps/web`) on the same origin and connects to Postgres on a VPS through Hyperdrive (root ADR 0016). Sign-in and MCP OAuth run on better-auth.
 
 It optimises for a codebase an agent can extend without making it worse. Every rule that can be a lint rule, a type or a hook is one, so a mistake fails `pnpm verify` instead of waiting for a reviewer. Rules that cannot be checked live in one place each and are short.
 
-When a project starts from this template, the `keep-or-cut` skill rewrites this section.
-
 ## General rules
 
-- If `.agents/skills/keep-or-cut/` exists, nobody has set this project up from the template yet. Run the `keep-or-cut` skill before any other task.
+- This project started from a template. To bring back a part cut at setup, or to compare with the template, read the "Origin" section of the README.
 - Read [CONTEXT-MAP.md](CONTEXT-MAP.md) and the context's `GLOSSARY.md` before naming anything. Code uses the glossary's words.
 - Features are service methods in `packages/core/src/<context>/`; apps compose them and transports stay thin (root ADR 0007). An operation is one contract, implemented once and projected onto Effect RPC and MCP (root ADR 0014). Its capability reads the Current User, calls one service method and maps its errors, if they are not already wire errors. Pure work (a slug, a label, a calculation) can be a plain function next to the service.
 - Before writing or reviewing Effect code, load the `effect-best-practices` skill. Before using an Effect, Alchemy or better-auth API you have not seen in this repo, read it at the pinned version: `pnpm sources:fetch` clones the tagged sources into `.repos/` (gitignored). Do not invent APIs.
@@ -26,30 +26,29 @@ When a project starts from this template, the `keep-or-cut` skill rewrites this 
 
 ## Commands
 
-| Command                                               | Does                                                                                                                                                        |
-| ----------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `pnpm install`                                        | installs; `prepare` runs `vp config`, which installs the Git hooks                                                                                          |
-| `pnpm db:up`                                          | starts local Postgres in Docker                                                                                                                             |
-| `pnpm dev`                                            | local Postgres and Mailpit, the api Worker under `alchemy dev`, and `vp dev` for the web app with `/api` proxied to the api. Ports are per checkout (below) |
-| `pnpm check`                                          | `vp check`: oxfmt and oxlint, type-aware                                                                                                                    |
-| `pnpm typecheck`                                      | TypeScript 7 with Effect diagnostics                                                                                                                        |
-| `pnpm test`                                           | unit tests in every package                                                                                                                                 |
-| `pnpm test:integration`                               | Testcontainers suites; needs Docker                                                                                                                         |
-| `pnpm build`                                          | builds every package                                                                                                                                        |
-| `pnpm verify`                                         | check, `env:check`, typecheck, test and build: the same steps as CI. The pre-push hook runs it                                                              |
-| `pnpm check:deps`                                     | fails on a dependency that is not an exact version                                                                                                          |
-| `pnpm check:doc-pins`                                 | fails when a document names a version the workspace does not install                                                                                        |
-| `pnpm check:knip`                                     | fails on unused files, exports and dependencies                                                                                                             |
-| `pnpm check:web-boot`                                 | opens the built `apps/web/dist`, served like the api serves it, in Chrome through agent-browser; fails when a page does not mount or logs an error          |
-| `pnpm env:check`                                      | `varlock load`: validates the environment, `.env.local` included, against `.env.schema`                                                                     |
-| `pnpm check:suppressions`                             | counts lint and type-check suppressions against `suppressions.baseline.json`; reports growth, never fails                                                   |
-| `pnpm check:changed`                                  | format, lint, typecheck and unit tests for the files changed since `master`                                                                                 |
-| `pnpm dev:doctor`                                     | checks the running dev stack and Mailpit, and creates and verifies the demo user `demo@example.com` / `demo12345` through the mail                          |
-| `pnpm dev:status`, `pnpm dev:stop`, `pnpm db:down`    | show or stop the dev stack of this checkout; `db:down` also stops its Postgres                                                                              |
-| `pnpm pr-evidence <files>`                            | uploads screenshots and recordings to the R2 bucket and prints the Markdown for a pull request ([pr-evidence](docs/operations/pr-evidence.md))              |
-| `pnpm sources:fetch`                                  | clones the pinned sources of Effect, Alchemy and better-auth into `.repos/`                                                                                 |
-| `pnpm run deploy`                                     | builds, migrates, then `alchemy deploy` of the Cloudflare Worker stack `apps/infra/alchemy.run.ts`. Plain `pnpm deploy` is pnpm's own command               |
-| `pnpm init:project -- --name <name> --scope <@scope>` | renames the project, the package scope and the service-id prefix                                                                                            |
+| Command                                            | Does                                                                                                                                                        |
+| -------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm install`                                     | installs; `prepare` runs `vp config`, which installs the Git hooks                                                                                          |
+| `pnpm db:up`                                       | starts local Postgres in Docker                                                                                                                             |
+| `pnpm dev`                                         | local Postgres and Mailpit, the api Worker under `alchemy dev`, and `vp dev` for the web app with `/api` proxied to the api. Ports are per checkout (below) |
+| `pnpm check`                                       | `vp check`: oxfmt and oxlint, type-aware                                                                                                                    |
+| `pnpm typecheck`                                   | TypeScript 7 with Effect diagnostics                                                                                                                        |
+| `pnpm test`                                        | unit tests in every package                                                                                                                                 |
+| `pnpm test:integration`                            | Testcontainers suites; needs Docker                                                                                                                         |
+| `pnpm build`                                       | builds every package                                                                                                                                        |
+| `pnpm verify`                                      | check, `env:check`, typecheck, test and build: the same steps as CI. The pre-push hook runs it                                                              |
+| `pnpm check:deps`                                  | fails on a dependency that is not an exact version                                                                                                          |
+| `pnpm check:doc-pins`                              | fails when a document names a version the workspace does not install                                                                                        |
+| `pnpm check:knip`                                  | fails on unused files, exports and dependencies                                                                                                             |
+| `pnpm check:web-boot`                              | opens the built `apps/web/dist`, served like the api serves it, in Chrome through agent-browser; fails when a page does not mount or logs an error          |
+| `pnpm env:check`                                   | `varlock load`: validates the environment, `.env.local` included, against `.env.schema`                                                                     |
+| `pnpm check:suppressions`                          | counts lint and type-check suppressions against `suppressions.baseline.json`; reports growth, never fails                                                   |
+| `pnpm check:changed`                               | format, lint, typecheck and unit tests for the files changed since `master`                                                                                 |
+| `pnpm dev:doctor`                                  | checks the running dev stack and Mailpit, and creates and verifies the demo user `demo@example.com` / `demo12345` through the mail                          |
+| `pnpm dev:status`, `pnpm dev:stop`, `pnpm db:down` | show or stop the dev stack of this checkout; `db:down` also stops its Postgres                                                                              |
+| `pnpm pr-evidence <files>`                         | uploads screenshots and recordings to the R2 bucket and prints the Markdown for a pull request ([pr-evidence](docs/operations/pr-evidence.md))              |
+| `pnpm sources:fetch`                               | clones the pinned sources of Effect, Alchemy and better-auth into `.repos/`                                                                                 |
+| `pnpm run deploy`                                  | builds, migrates, then `alchemy deploy` of the Cloudflare Worker stack `apps/infra/alchemy.run.ts`. Plain `pnpm deploy` is pnpm's own command               |
 
 `pnpm dev` derives its ports from a hash of the checkout path, so worktrees run side by side; each also gets its own Compose project, database and Mailpit inbox (local mail, root ADR 0006). `node scripts/dev.mjs ports` prints them, `.dev/state.json` holds the running URLs and pids, `.dev/logs/` the logs, and `DEV_WEB_PORT`, `DEV_API_PORT`, `DEV_POSTGRES_PORT` and `DEV_MAILPIT_PORT` override them.
 
