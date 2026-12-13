@@ -1,0 +1,236 @@
+import { defineContract, toRpcGroup, toToolkit } from "@ksiega/capability";
+import { Schema } from "effect";
+
+import { RpcAuthentication } from "../identity/authentication.ts";
+import {
+  JpkDateRangeInvalidError,
+  JpkExportEmptyError,
+  KsefApiError,
+  KsefAuthenticationError,
+  KsefNotConfiguredError,
+  NbpRateUnavailableError,
+  RevenueEntryNotFoundError,
+  TaxpayerProfileRequiredError,
+  ZusPaymentNotFoundError,
+} from "./accounting.errors.ts";
+import { JpkEwpExport, JpkEwpExportRequest } from "./jpk-ewp.ts";
+import {
+  FetchKsefInvoicesInput,
+  ImportKsefInvoicesInput,
+  KsefConnectionOverview,
+  KsefConnectionStatus,
+  KsefImportResult,
+  KsefStagedInvoice,
+  SaveKsefConnectionInput,
+} from "./ksef.ts";
+import { CurrencyCode, IsoDate } from "./money.ts";
+import {
+  NbpRateQuote,
+  NewRevenueEntry,
+  RevenueEntry,
+  RevenueEntryId,
+  RevenueEntryPatch,
+} from "./revenue-entry.ts";
+import { TaxYearSummary } from "./tax-summary.ts";
+import { TaxpayerProfile, TaxpayerProfileInput } from "./taxpayer-profile.ts";
+import { NewZusPayment, TaxYear, ZusPayment, ZusPaymentId } from "./zus-payment.ts";
+
+export const GetTaxpayerProfile = defineContract("getTaxpayerProfile", {
+  title: "Get taxpayer profile",
+  description:
+    "Return the signed-in User's Taxpayer Profile (NIP, personal identity, tax office code, VAT status, settlement period, ZUS regime), or null when it has not been configured yet.",
+  input: Schema.Struct({}),
+  output: Schema.Struct({ profile: Schema.NullOr(TaxpayerProfile) }),
+  failure: Schema.Never,
+  annotations: { readOnly: true, idempotent: true },
+});
+
+export const SaveTaxpayerProfile = defineContract("saveTaxpayerProfile", {
+  title: "Save taxpayer profile",
+  description:
+    "Create or replace the signed-in User's Taxpayer Profile used for JPK_EWP(4) headers, lump-sum tax calculations, ZUS dues, and KSeF authentication.",
+  input: TaxpayerProfileInput,
+  output: TaxpayerProfile,
+  failure: Schema.Never,
+  annotations: { idempotent: true },
+});
+
+export const ListRevenueEntries = defineContract("listRevenueEntries", {
+  title: "List revenue entries",
+  description:
+    "List every Revenue Entry in the signed-in User's revenue register (ewidencja przychodów) for a tax year, ordered chronologically by revenue date, entry date, and creation time.",
+  input: Schema.Struct({ year: TaxYear }),
+  output: Schema.Struct({ entries: Schema.Array(RevenueEntry) }),
+  failure: Schema.Never,
+  annotations: { readOnly: true, idempotent: true },
+});
+
+export const CreateRevenueEntry = defineContract("createRevenueEntry", {
+  title: "Create a revenue entry",
+  description:
+    "Record one Revenue Entry in ewidencja przychodów with entry date (K_2), revenue date (K_3), document number (K_4), optional KSeF number (K_5), optional counterparty tax identifier (K_6/K_7), PLN amount in grosze (K_8), lump-sum rate (K_9), optional notes (K_10), and optional foreign currency basis.",
+  input: NewRevenueEntry,
+  output: RevenueEntry,
+  failure: Schema.Never,
+});
+
+export const UpdateRevenueEntry = defineContract("updateRevenueEntry", {
+  title: "Update a revenue entry",
+  description:
+    "Modify fields on an existing Revenue Entry belonging to the signed-in User. Fails with RevenueEntryNotFoundError when the entry does not exist.",
+  input: Schema.Struct({ id: RevenueEntryId, ...RevenueEntryPatch.fields }),
+  output: RevenueEntry,
+  failure: RevenueEntryNotFoundError,
+  annotations: { idempotent: true },
+});
+
+export const RemoveRevenueEntry = defineContract("removeRevenueEntry", {
+  title: "Remove a revenue entry",
+  description:
+    "Delete a Revenue Entry permanently. Fails with RevenueEntryNotFoundError when the signed-in User has no entry with that id.",
+  input: Schema.Struct({ id: RevenueEntryId }),
+  output: Schema.Void,
+  failure: RevenueEntryNotFoundError,
+  annotations: { destructive: true },
+});
+
+export const LookupNbpRate = defineContract("lookupNbpRate", {
+  title: "Look up NBP average exchange rate",
+  description:
+    "Fetch the official NBP Table A mid exchange rate from the last business day strictly preceding revenueDate (art. 11a ust. 1 PIT).",
+  input: Schema.Struct({ currency: CurrencyCode, revenueDate: IsoDate }),
+  output: NbpRateQuote,
+  failure: NbpRateUnavailableError,
+  annotations: { readOnly: true, idempotent: true },
+});
+
+export const ListZusPayments = defineContract("listZusPayments", {
+  title: "List ZUS payments",
+  description:
+    "List recorded ZUS Payments paid in or covering the given tax year for the signed-in User.",
+  input: Schema.Struct({ year: TaxYear }),
+  output: Schema.Struct({ payments: Schema.Array(ZusPayment) }),
+  failure: Schema.Never,
+  annotations: { readOnly: true, idempotent: true },
+});
+
+export const RecordZusPayment = defineContract("recordZusPayment", {
+  title: "Record a ZUS payment",
+  description:
+    "Record an actual ZUS transfer with payment date, contribution month, deductible social contributions, health contribution (50% deductible), and non-deductible Labor Fund amount.",
+  input: NewZusPayment,
+  output: ZusPayment,
+  failure: Schema.Never,
+});
+
+export const RemoveZusPayment = defineContract("removeZusPayment", {
+  title: "Remove a ZUS payment",
+  description:
+    "Delete a recorded ZUS Payment permanently. Fails with ZusPaymentNotFoundError when the signed-in User has no payment with that id.",
+  input: Schema.Struct({ id: ZusPaymentId }),
+  output: Schema.Void,
+  failure: ZusPaymentNotFoundError,
+  annotations: { destructive: true },
+});
+
+export const GetTaxYearSummary = defineContract("getTaxYearSummary", {
+  title: "Get tax and ZUS year summary",
+  description:
+    "Compute monthly or quarterly lump-sum tax advances (with art. 11 ust. 3 proportional social and 50% health deductions), expected monthly ZUS breakdowns, and the 60k/300k health-insurance threshold reconciliation for a tax year.",
+  input: Schema.Struct({ year: TaxYear }),
+  output: TaxYearSummary,
+  failure: Schema.Never,
+  annotations: { readOnly: true, idempotent: true },
+});
+
+export const ExportJpkEwp = defineContract("exportJpkEwp", {
+  title: "Export JPK_EWP(4) XML",
+  description:
+    "Generate a JPK_EWP(4) version 1-0 XML file for the chosen date range and submission purpose (0 = on request, 1 = initial, 2 = correction) ready for local XSD verification and Klient JPK WEB.",
+  input: JpkEwpExportRequest,
+  output: JpkEwpExport,
+  failure: Schema.Union([
+    TaxpayerProfileRequiredError,
+    JpkDateRangeInvalidError,
+    JpkExportEmptyError,
+  ]),
+  annotations: { readOnly: true, idempotent: true },
+});
+
+export const GetKsefConnection = defineContract("getKsefConnection", {
+  title: "Get KSeF connection status",
+  description:
+    "Return whether the signed-in User has a KSeF 2.0 connection configured (environment and last 4 token characters, never the plaintext token) and whether deployment encryption is enabled.",
+  input: Schema.Struct({}),
+  output: KsefConnectionOverview,
+  failure: Schema.Never,
+  annotations: { readOnly: true, idempotent: true },
+});
+
+export const SaveKsefConnection = defineContract("saveKsefConnection", {
+  title: "Save KSeF 2.0 connection",
+  description:
+    "Encrypt and save the signed-in User's KSeF 2.0 authorization token and target environment (test, demo, or prod).",
+  input: SaveKsefConnectionInput,
+  output: KsefConnectionStatus,
+  failure: KsefNotConfiguredError,
+  annotations: { idempotent: true },
+});
+
+export const RemoveKsefConnection = defineContract("removeKsefConnection", {
+  title: "Remove KSeF connection",
+  description: "Delete the signed-in User's stored KSeF 2.0 token and connection.",
+  input: Schema.Struct({}),
+  output: Schema.Void,
+  failure: Schema.Never,
+  annotations: { destructive: true },
+});
+
+export const FetchKsefInvoices = defineContract("fetchKsefInvoices", {
+  title: "Fetch KSeF 2.0 sales invoices",
+  description:
+    "Authenticate to KSeF API 2.0 with the stored token, pull Subject1 sales invoices for the given date range, parse FA(3) line details and sale dates, resolve NBP D-1 rates for foreign currencies, and mark invoices already booked in ewidencja przychodów.",
+  input: FetchKsefInvoicesInput,
+  output: Schema.Struct({ invoices: Schema.Array(KsefStagedInvoice) }),
+  failure: Schema.Union([
+    TaxpayerProfileRequiredError,
+    JpkDateRangeInvalidError,
+    KsefNotConfiguredError,
+    KsefAuthenticationError,
+    KsefApiError,
+  ]),
+  annotations: { readOnly: true },
+});
+
+export const ImportKsefInvoices = defineContract("importKsefInvoices", {
+  title: "Import staged KSeF invoices into revenue register",
+  description:
+    "Book one or more reviewed KSeF invoices into Revenue Entries, supporting multi-rate splits per invoice and idempotently skipping any KSeF number already present in the register.",
+  input: ImportKsefInvoicesInput,
+  output: KsefImportResult,
+  failure: Schema.Never,
+});
+
+export const AccountingContracts = [
+  GetTaxpayerProfile,
+  SaveTaxpayerProfile,
+  ListRevenueEntries,
+  CreateRevenueEntry,
+  UpdateRevenueEntry,
+  RemoveRevenueEntry,
+  LookupNbpRate,
+  ListZusPayments,
+  RecordZusPayment,
+  RemoveZusPayment,
+  GetTaxYearSummary,
+  ExportJpkEwp,
+  GetKsefConnection,
+  SaveKsefConnection,
+  RemoveKsefConnection,
+  FetchKsefInvoices,
+  ImportKsefInvoices,
+] as const;
+
+export class AccountingRpcs extends toRpcGroup(AccountingContracts).middleware(RpcAuthentication) {}
+
+export const AccountingToolkit = toToolkit(AccountingContracts);

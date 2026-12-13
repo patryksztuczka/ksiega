@@ -20,7 +20,13 @@
       "path": "packages/domain"
     },
     {
+      "path": "packages/ksef"
+    },
+    {
       "path": "packages/mail"
+    },
+    {
+      "path": "packages/nbp"
     },
     {
       "path": "packages/ui"
