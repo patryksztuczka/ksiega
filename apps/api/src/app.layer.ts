@@ -6,8 +6,7 @@ import {
   TaxpayerProfileService,
   TaxSummaryService,
 } from "@ksiega/core/accounting";
-import { TodosService } from "@ksiega/core/todos";
-import { AccountingRepositoryLayer, TodoRepositoryLayer } from "@ksiega/database";
+import { AccountingRepositoryLayer } from "@ksiega/database";
 import { KsefHttpGateway, WebCryptoSecretCipher } from "@ksiega/ksef";
 import { MailpitMailer } from "@ksiega/mail";
 import { NbpHttpClient } from "@ksiega/nbp";
@@ -32,8 +31,6 @@ const AccountingServicesLayer = Layer.mergeAll(
 );
 
 export const AppLayer = Layer.mergeAll(RpcLayer, McpLayer).pipe(
-  Layer.provide(TodosService.layer),
-  Layer.provide(TodoRepositoryLayer),
   Layer.provide(AccountingServicesLayer),
 );
 

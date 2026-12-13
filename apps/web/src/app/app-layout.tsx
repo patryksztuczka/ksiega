@@ -18,8 +18,8 @@ export const AppLayout = () => {
   };
 
   return (
-    <div className="mx-auto flex min-h-svh max-w-[768px] flex-col gap-10 px-6 py-9">
-      <header className="flex items-center justify-between gap-4">
+    <div className="mx-auto flex min-h-svh max-w-[1080px] flex-col gap-8 px-6 py-8">
+      <header className="flex items-center justify-between gap-4 print:hidden">
         <h1>
           <Link to="/" className="text-[30px]">
             <Wordmark />

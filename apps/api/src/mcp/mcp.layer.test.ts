@@ -2,10 +2,20 @@ import { NodeServices } from "@effect/platform-node";
 import { assert, describe, it } from "@effect/vitest";
 import { AccessTokenUserNotFoundError, Auth } from "@ksiega/auth";
 import { layerSubprocess } from "@ksiega/capability/code-mode";
-import { TodosService } from "@ksiega/core/todos";
+import {
+  KsefImportService,
+  RevenueLedgerService,
+  TaxpayerProfileService,
+  TaxSummaryService,
+} from "@ksiega/core/accounting";
+import { RevenueEntryNotFoundError } from "@ksiega/domain/accounting/accounting.errors";
+import { Grosze, IsoDate } from "@ksiega/domain/accounting/money";
+import {
+  DocumentNumber,
+  RevenueEntry,
+  RevenueEntryId,
+} from "@ksiega/domain/accounting/revenue-entry";
 import { User, UserId } from "@ksiega/domain/identity/user";
-import { Todo, TodoId, TodoTitle } from "@ksiega/domain/todos/todo";
-import { TodoNotFoundError } from "@ksiega/domain/todos/todo.errors";
 import { DateTime, Effect, Layer, Option, Schema } from "effect";
 import { HttpRouter } from "effect/http";
 
@@ -21,20 +31,35 @@ const alice = new User({
   email: "alice@example.com",
 });
 
-const missingId = TodoId.make("3f0c5c1e-8a4b-4c3e-9a51-6f1f2d1b7c10");
+const missingId = RevenueEntryId.make("3f0c5c1e-8a4b-4c3e-9a51-6f1f2d1b7c10");
 
 const ownedBy = (ownerId: UserId) =>
-  new Todo({
-    id: TodoId.make("7a1d1f0e-2b8c-4f5e-9d3a-0c6b5e4f3a21"),
-    title: TodoTitle.make(`owned by ${ownerId}`),
-    completed: false,
+  new RevenueEntry({
+    id: RevenueEntryId.make("7a1d1f0e-2b8c-4f5e-9d3a-0c6b5e4f3a21"),
+    entryDate: IsoDate.make("2026-02-05"),
+    revenueDate: IsoDate.make("2026-01-31"),
+    documentNumber: DocumentNumber.make(`FV/${ownerId}`),
+    ksefNumber: null,
+    counterpartyCountryCode: null,
+    counterpartyTaxId: null,
+    amountGrosze: Grosze.make(1_000_000),
+    lumpSumRate: "12",
+    notes: null,
+    foreignCurrency: null,
     createdAt: DateTime.makeUnsafe(0),
   });
 
-const TodosServiceFake = Layer.mock(TodosService)({
-  list: (ownerId) => Effect.succeed([ownedBy(ownerId)]),
-  update: (_ownerId, id) => Effect.fail(new TodoNotFoundError({ id })),
-});
+const AccountingServicesFake = Layer.mergeAll(
+  Layer.mock(TaxpayerProfileService)({ get: () => Effect.succeed(null) }),
+  Layer.mock(RevenueLedgerService)({
+    list: (ownerId) => Effect.succeed([ownedBy(ownerId)]),
+    update: (_ownerId, id) => Effect.fail(new RevenueEntryNotFoundError({ id })),
+  }),
+  Layer.mock(TaxSummaryService)({ listZusPayments: () => Effect.succeed([]) }),
+  Layer.mock(KsefImportService)({
+    getConnection: () => Effect.succeed({ connection: null, encryptionConfigured: false }),
+  }),
+);
 
 const AuthWithAccessTokens = Layer.mock(Auth)({
   mcpResourceServer: Option.some({
@@ -52,7 +77,7 @@ const serve = (auth: Layer.Layer<Auth>) =>
   Effect.gen(function* () {
     const { handler, dispose } = HttpRouter.toWebHandler(
       McpLayer.pipe(
-        Layer.provide(TodosServiceFake),
+        Layer.provide(AccountingServicesFake),
         Layer.provide(auth),
         Layer.provide(layerSubprocess().pipe(Layer.provide(NodeServices.layer))),
       ),
@@ -65,6 +90,14 @@ const serve = (auth: Layer.Layer<Auth>) =>
   });
 
 const PROTOCOL_VERSION = "2026-07-28";
+
+type Json =
+  | string
+  | number
+  | boolean
+  | null
+  | ReadonlyArray<Json>
+  | { readonly [key: string]: Json };
 
 const mcpRequest = (
   method: "tools/list" | "tools/call",
@@ -96,14 +129,6 @@ const mcpRequest = (
     }),
   });
 
-type Json =
-  | string
-  | number
-  | boolean
-  | null
-  | ReadonlyArray<Json>
-  | { readonly [key: string]: Json };
-
 const listTools = (authorization?: string) => mcpRequest("tools/list", {}, authorization);
 
 const callTool = (name: string, args: { readonly [key: string]: Json }) =>
@@ -134,7 +159,7 @@ const ToolError = Schema.Struct({
   }),
 });
 
-const TodoList = Schema.Struct({ todos: Schema.Array(Todo) });
+const EntryList = Schema.Struct({ entries: Schema.Array(RevenueEntry) });
 
 const ProgramResult = Schema.Struct({
   result: Schema.Array(Schema.String),
@@ -197,7 +222,7 @@ describe("McpLayer with access tokens", () => {
     }),
   );
 
-  it.effect("lists the Todos tools", () =>
+  it.effect("lists the Accounting tools and code mode tools", () =>
     Effect.gen(function* () {
       const handler = yield* serve(AuthWithAccessTokens);
 
@@ -206,10 +231,14 @@ describe("McpLayer with access tokens", () => {
         yield* send(handler, listTools("Bearer alice-token")),
       );
 
-      assert.deepStrictEqual(
-        result.tools.map((tool) => tool.name),
-        ["listTodos", "createTodo", "updateTodo", "removeTodo", "search", "execute"],
-      );
+      const names = result.tools.map((tool) => tool.name);
+
+      assert.include(names, "listRevenueEntries");
+      assert.include(names, "getTaxYearSummary");
+      assert.include(names, "exportJpkEwp");
+      assert.include(names, "fetchKsefInvoices");
+      assert.include(names, "search");
+      assert.include(names, "execute");
     }),
   );
 
@@ -218,19 +247,19 @@ describe("McpLayer with access tokens", () => {
       const handler = yield* serve(AuthWithAccessTokens);
 
       const { result } = yield* read(
-        ToolResult(TodoList),
-        yield* send(handler, callTool("listTodos", {})),
+        ToolResult(EntryList),
+        yield* send(handler, callTool("listRevenueEntries", { year: 2026 })),
       );
 
       assert.isFalse(result.isError ?? false);
       assert.deepStrictEqual(
-        result.structuredContent.todos.map((todo) => todo.title),
-        ["owned by user-alice"],
+        result.structuredContent.entries.map((entry) => entry.documentNumber),
+        ["FV/user-alice"],
       );
     }),
   );
 
-  it.effect("runs a program over the todos as the Current User the access token names", () =>
+  it.effect("runs a code-mode program over accounting tools as the Current User", () =>
     Effect.gen(function* () {
       const handler = yield* serve(AuthWithAccessTokens);
 
@@ -239,27 +268,27 @@ describe("McpLayer with access tokens", () => {
         yield* send(
           handler,
           callTool("execute", {
-            code: "const { todos } = await tools.listTodos({}); return todos.map((todo) => todo.title);",
+            code: "const { entries } = await tools.listRevenueEntries({ year: 2026 }); return entries.map((e) => e.documentNumber);",
           }),
         ),
       );
 
       assert.isFalse(result.isError ?? false);
-      assert.deepStrictEqual(result.structuredContent.result, ["owned by user-alice"]);
-      assert.deepStrictEqual(result.structuredContent.toolCalls, ["listTodos"]);
+      assert.deepStrictEqual(result.structuredContent.result, ["FV/user-alice"]);
+      assert.deepStrictEqual(result.structuredContent.toolCalls, ["listRevenueEntries"]);
     }),
   );
 
-  it.effect("returns TodoNotFoundError as a tool error result", () =>
+  it.effect("returns RevenueEntryNotFoundError as a tool error result", () =>
     Effect.gen(function* () {
       const handler = yield* serve(AuthWithAccessTokens);
 
       const { result } = yield* read(
         ToolError,
-        yield* send(handler, callTool("updateTodo", { id: missingId, completed: true })),
+        yield* send(handler, callTool("updateRevenueEntry", { id: missingId, lumpSumRate: "8.5" })),
       );
 
-      const error = yield* Schema.decodeEffect(Schema.fromJsonString(TodoNotFoundError))(
+      const error = yield* Schema.decodeEffect(Schema.fromJsonString(RevenueEntryNotFoundError))(
         result.content.map((part) => part.text).join(""),
       );
 

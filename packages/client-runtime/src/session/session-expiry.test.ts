@@ -3,10 +3,10 @@ import { Effect, Layer, Predicate, Schema } from "effect";
 import { HttpClient, HttpClientResponse } from "effect/http";
 import { Atom, AtomRegistry } from "effect/reactivity";
 
+import { AccountingRpcClientLayer, taxpayerProfile } from "../accounting/index.ts";
 import { ApiOrigin } from "../api-origin/index.ts";
 import { clientLayer } from "../atom-runtime/index.ts";
 import { McpClientDirectoryLayer, SignInMethodsRpcClientLayer } from "../identity/index.ts";
-import { todos, TodosRpcClientLayer } from "../todos/index.ts";
 import { onSessionExpired, sessionExpiries } from "./session-expiry.ts";
 
 const RequestIdEnvelope = Schema.fromJsonString(
@@ -41,7 +41,7 @@ const registryAnswering = (exitJson: string) =>
           Atom.initialValue(
             clientLayer,
             Layer.mergeAll(
-              TodosRpcClientLayer,
+              AccountingRpcClientLayer,
               SignInMethodsRpcClientLayer,
               McpClientDirectoryLayer,
             ).pipe(Layer.provide([ApiOrigin.layer("http://api.test"), rpcAnswering(exitJson)])),
@@ -62,7 +62,7 @@ describe("sessionExpiries", () => {
 
       registry.mount(sessionExpiries);
 
-      const error = yield* AtomRegistry.getResult(registry, todos).pipe(Effect.flip);
+      const error = yield* AtomRegistry.getResult(registry, taxpayerProfile).pipe(Effect.flip);
 
       assert.strictEqual(error._tag, "UnauthorizedError");
       assert.strictEqual(registry.get(sessionExpiries), 1);
@@ -79,7 +79,7 @@ describe("sessionExpiries", () => {
         (unsubscribe) => Effect.sync(unsubscribe),
       );
 
-      yield* AtomRegistry.getResult(registry, todos).pipe(Effect.flip);
+      yield* AtomRegistry.getResult(registry, taxpayerProfile).pipe(Effect.flip);
 
       assert.deepStrictEqual(heard, [true]);
     }),
@@ -87,9 +87,9 @@ describe("sessionExpiries", () => {
 
   it.effect("stays put when the api answers", () =>
     Effect.gen(function* () {
-      const registry = yield* registryAnswering('{"_tag":"Success","value":{"todos":[]}}');
+      const registry = yield* registryAnswering('{"_tag":"Success","value":{"profile":null}}');
 
-      yield* AtomRegistry.getResult(registry, todos);
+      yield* AtomRegistry.getResult(registry, taxpayerProfile);
 
       assert.strictEqual(registry.get(sessionExpiries), 0);
     }),

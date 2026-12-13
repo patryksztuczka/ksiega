@@ -1,0 +1,118 @@
+import type { JpkEwpExportRequest } from "@ksiega/domain/accounting/jpk-ewp";
+import type {
+  FetchKsefInvoicesInput,
+  ImportKsefInvoicesInput,
+  SaveKsefConnectionInput,
+} from "@ksiega/domain/accounting/ksef";
+import type { CurrencyCode, IsoDate } from "@ksiega/domain/accounting/money";
+import type {
+  NewRevenueEntry,
+  RevenueEntryId,
+  RevenueEntryPatch,
+} from "@ksiega/domain/accounting/revenue-entry";
+import type { TaxpayerProfileInput } from "@ksiega/domain/accounting/taxpayer-profile";
+import type { NewZusPayment, TaxYear, ZusPaymentId } from "@ksiega/domain/accounting/zus-payment";
+import { Atom } from "effect/reactivity";
+
+import { clientRuntime } from "../atom-runtime/index.ts";
+import { AccountingClient } from "./accounting-client.ts";
+
+const profileKeys = ["taxpayerProfile"];
+
+const revenueKeys = ["revenueEntries", "taxSummary"];
+
+const zusKeys = ["zusPayments", "taxSummary"];
+
+const ksefKeys = ["ksefConnection"];
+
+export const taxpayerProfile = clientRuntime
+  .atom(AccountingClient.use((client) => client.getTaxpayerProfile))
+  .pipe(Atom.withReactivity(profileKeys));
+
+export const saveTaxpayerProfile = clientRuntime.fn(
+  (input: TaxpayerProfileInput) =>
+    AccountingClient.use((client) => client.saveTaxpayerProfile(input)),
+  { reactivityKeys: [...profileKeys, "taxSummary"] },
+);
+
+export const revenueEntries = Atom.family((year: TaxYear) =>
+  clientRuntime
+    .atom(AccountingClient.use((client) => client.listRevenueEntries(year)))
+    .pipe(Atom.withReactivity(revenueKeys)),
+);
+
+export const createRevenueEntry = clientRuntime.fn(
+  (input: NewRevenueEntry) => AccountingClient.use((client) => client.createRevenueEntry(input)),
+  { reactivityKeys: revenueKeys },
+);
+
+export const updateRevenueEntry = Atom.family((id: RevenueEntryId) =>
+  clientRuntime.fn(
+    (patch: RevenueEntryPatch) =>
+      AccountingClient.use((client) => client.updateRevenueEntry(id, patch)),
+    { reactivityKeys: revenueKeys },
+  ),
+);
+
+export const removeRevenueEntry = Atom.family((id: RevenueEntryId) =>
+  clientRuntime.fn(() => AccountingClient.use((client) => client.removeRevenueEntry(id)), {
+    reactivityKeys: revenueKeys,
+  }),
+);
+
+export const lookupNbpRate = clientRuntime.fn(
+  (input: { readonly currency: CurrencyCode; readonly revenueDate: IsoDate }) =>
+    AccountingClient.use((client) => client.lookupNbpRate(input.currency, input.revenueDate)),
+);
+
+export const zusPayments = Atom.family((year: TaxYear) =>
+  clientRuntime
+    .atom(AccountingClient.use((client) => client.listZusPayments(year)))
+    .pipe(Atom.withReactivity(zusKeys)),
+);
+
+export const recordZusPayment = clientRuntime.fn(
+  (input: NewZusPayment) => AccountingClient.use((client) => client.recordZusPayment(input)),
+  { reactivityKeys: zusKeys },
+);
+
+export const removeZusPayment = Atom.family((id: ZusPaymentId) =>
+  clientRuntime.fn(() => AccountingClient.use((client) => client.removeZusPayment(id)), {
+    reactivityKeys: zusKeys,
+  }),
+);
+
+export const taxYearSummary = Atom.family((year: TaxYear) =>
+  clientRuntime
+    .atom(AccountingClient.use((client) => client.getTaxYearSummary(year)))
+    .pipe(Atom.withReactivity(["taxSummary"])),
+);
+
+export const exportJpkEwp = clientRuntime.fn((request: JpkEwpExportRequest) =>
+  AccountingClient.use((client) => client.exportJpkEwp(request)),
+);
+
+export const ksefConnection = clientRuntime
+  .atom(AccountingClient.use((client) => client.getKsefConnection))
+  .pipe(Atom.withReactivity(ksefKeys));
+
+export const saveKsefConnection = clientRuntime.fn(
+  (input: SaveKsefConnectionInput) =>
+    AccountingClient.use((client) => client.saveKsefConnection(input)),
+  { reactivityKeys: ksefKeys },
+);
+
+export const removeKsefConnection = clientRuntime.fn(
+  () => AccountingClient.use((client) => client.removeKsefConnection),
+  { reactivityKeys: ksefKeys },
+);
+
+export const fetchKsefInvoices = clientRuntime.fn((input: FetchKsefInvoicesInput) =>
+  AccountingClient.use((client) => client.fetchKsefInvoices(input)),
+);
+
+export const importKsefInvoices = clientRuntime.fn(
+  (input: ImportKsefInvoicesInput) =>
+    AccountingClient.use((client) => client.importKsefInvoices(input)),
+  { reactivityKeys: revenueKeys },
+);

@@ -4,13 +4,13 @@ import { safeRedirectTo, signInPath } from "./redirect-to.ts";
 
 describe("safeRedirectTo", () => {
   it("keeps a same-origin path with its query and hash", () => {
-    expect(safeRedirectTo("/todos?filter=open#top")).toBe("/todos?filter=open#top");
+    expect(safeRedirectTo("/ewidencja?rok=2026#top")).toBe("/ewidencja?rok=2026#top");
   });
 
-  it("falls back to the todos page when there is no target", () => {
-    expect(safeRedirectTo(null)).toBe("/todos");
-    expect(safeRedirectTo(undefined)).toBe("/todos");
-    expect(safeRedirectTo("")).toBe("/todos");
+  it("falls back to the ledger page when there is no target", () => {
+    expect(safeRedirectTo(null)).toBe("/ewidencja");
+    expect(safeRedirectTo(undefined)).toBe("/ewidencja");
+    expect(safeRedirectTo("")).toBe("/ewidencja");
   });
 
   it("refuses targets that leave the app", () => {
@@ -19,19 +19,19 @@ describe("safeRedirectTo", () => {
       "//evil.example/steal",
       "/\\evil.example",
       "javascript:alert(1)",
-      "todos",
+      "ewidencja",
     ]) {
-      expect(safeRedirectTo(target)).toBe("/todos");
+      expect(safeRedirectTo(target)).toBe("/ewidencja");
     }
   });
 });
 
 describe("signInPath", () => {
   it("carries the page the user wanted", () => {
-    expect(signInPath("/todos?x=1")).toBe("/sign-in?redirectTo=%2Ftodos%3Fx%3D1");
+    expect(signInPath("/ewidencja?rok=2026")).toBe("/sign-in?redirectTo=%2Fewidencja%3Frok%3D2026");
   });
 
   it("marks an expired session", () => {
-    expect(signInPath("/todos", true)).toBe("/sign-in?redirectTo=%2Ftodos&expired=1");
+    expect(signInPath("/ewidencja", true)).toBe("/sign-in?redirectTo=%2Fewidencja&expired=1");
   });
 });

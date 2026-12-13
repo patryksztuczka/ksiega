@@ -4,7 +4,7 @@ This file is the repo law for agents and contributors: what the project is for, 
 
 ## Project thesis
 
-`ksiega` is a personal electronic accounting tool for a sole proprietorship in Poland (JDG on lump-sum tax / ryczałt). It records the revenue register (ewidencja przychodów) in Postgres according to the Ministry of Finance regulation of 6 September 2025 (Dz.U. z 2025 r. poz. 1294), calculates lump-sum tax summaries, and exports `JPK_EWP(4).xml` validated against the official XSD for manual submission through Klient JPK WEB, with room for KSeF invoice import and `JPK_ST(1)` fixed-asset reporting. The `todos` example remains temporarily as a working reference context until replaced by the first accounting context.
+`ksiega` is a personal electronic accounting tool for a sole proprietorship in Poland (JDG on lump-sum tax / ryczałt). It records the revenue register (ewidencja przychodów) in Postgres according to the Ministry of Finance regulation of 6 September 2025 (Dz.U. z 2025 r. poz. 1294), calculates monthly or quarterly lump-sum tax advances and ZUS contributions, imports sales invoices from KSeF API 2.0 with automatic NBP D-1 currency conversion, and exports `JPK_EWP(4).xml` validated offline against the official XSD for manual submission through Klient JPK WEB.
 
 Every operation is one Effect v4 contract served over Effect RPC (`/api/rpc`) and MCP (`/api/mcp`, including code mode) by one Cloudflare Worker (`apps/infra/src/worker.ts`) that also serves the React SPA (`apps/web`) on the same origin and connects to Postgres on a VPS through Hyperdrive (root ADR 0016). Sign-in and MCP OAuth run on better-auth.
 

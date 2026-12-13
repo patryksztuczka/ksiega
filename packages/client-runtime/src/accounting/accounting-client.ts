@@ -1,0 +1,143 @@
+import type {
+  JpkDateRangeInvalidError,
+  JpkExportEmptyError,
+  KsefApiError,
+  KsefAuthenticationError,
+  KsefNotConfiguredError,
+  NbpRateUnavailableError,
+  RevenueEntryNotFoundError,
+  TaxpayerProfileRequiredError,
+  ZusPaymentNotFoundError,
+} from "@ksiega/domain/accounting/accounting.errors";
+import type { JpkEwpExport, JpkEwpExportRequest } from "@ksiega/domain/accounting/jpk-ewp";
+import type {
+  FetchKsefInvoicesInput,
+  ImportKsefInvoicesInput,
+  KsefConnectionOverview,
+  KsefConnectionStatus,
+  KsefImportResult,
+  KsefStagedInvoice,
+  SaveKsefConnectionInput,
+} from "@ksiega/domain/accounting/ksef";
+import type { CurrencyCode, IsoDate } from "@ksiega/domain/accounting/money";
+import type {
+  NbpRateQuote,
+  NewRevenueEntry,
+  RevenueEntry,
+  RevenueEntryId,
+  RevenueEntryPatch,
+} from "@ksiega/domain/accounting/revenue-entry";
+import type { TaxYearSummary } from "@ksiega/domain/accounting/tax-summary";
+import type {
+  TaxpayerProfile,
+  TaxpayerProfileInput,
+} from "@ksiega/domain/accounting/taxpayer-profile";
+import type {
+  NewZusPayment,
+  TaxYear,
+  ZusPayment,
+  ZusPaymentId,
+} from "@ksiega/domain/accounting/zus-payment";
+import { UnauthorizedError } from "@ksiega/domain/identity/authentication.errors";
+import { Context, Effect, Schema } from "effect";
+
+import { SessionExpiry } from "../session/index.ts";
+import type { AccountingUnavailableError } from "./accounting-client.errors.ts";
+
+export type AccountingClientError = UnauthorizedError | AccountingUnavailableError;
+
+export interface AccountingClientApi {
+  readonly getTaxpayerProfile: Effect.Effect<TaxpayerProfile | null, AccountingClientError>;
+  readonly saveTaxpayerProfile: (
+    input: TaxpayerProfileInput,
+  ) => Effect.Effect<TaxpayerProfile, AccountingClientError>;
+  readonly listRevenueEntries: (
+    year: TaxYear,
+  ) => Effect.Effect<ReadonlyArray<RevenueEntry>, AccountingClientError>;
+  readonly createRevenueEntry: (
+    input: NewRevenueEntry,
+  ) => Effect.Effect<RevenueEntry, AccountingClientError>;
+  readonly updateRevenueEntry: (
+    id: RevenueEntryId,
+    patch: RevenueEntryPatch,
+  ) => Effect.Effect<RevenueEntry, RevenueEntryNotFoundError | AccountingClientError>;
+  readonly removeRevenueEntry: (
+    id: RevenueEntryId,
+  ) => Effect.Effect<void, RevenueEntryNotFoundError | AccountingClientError>;
+  readonly lookupNbpRate: (
+    currency: CurrencyCode,
+    revenueDate: IsoDate,
+  ) => Effect.Effect<NbpRateQuote, NbpRateUnavailableError | AccountingClientError>;
+  readonly listZusPayments: (
+    year: TaxYear,
+  ) => Effect.Effect<ReadonlyArray<ZusPayment>, AccountingClientError>;
+  readonly recordZusPayment: (
+    input: NewZusPayment,
+  ) => Effect.Effect<ZusPayment, AccountingClientError>;
+  readonly removeZusPayment: (
+    id: ZusPaymentId,
+  ) => Effect.Effect<void, ZusPaymentNotFoundError | AccountingClientError>;
+  readonly getTaxYearSummary: (
+    year: TaxYear,
+  ) => Effect.Effect<TaxYearSummary, AccountingClientError>;
+  readonly exportJpkEwp: (
+    request: JpkEwpExportRequest,
+  ) => Effect.Effect<
+    JpkEwpExport,
+    | TaxpayerProfileRequiredError
+    | JpkDateRangeInvalidError
+    | JpkExportEmptyError
+    | AccountingClientError
+  >;
+  readonly getKsefConnection: Effect.Effect<KsefConnectionOverview, AccountingClientError>;
+  readonly saveKsefConnection: (
+    input: SaveKsefConnectionInput,
+  ) => Effect.Effect<KsefConnectionStatus, KsefNotConfiguredError | AccountingClientError>;
+  readonly removeKsefConnection: Effect.Effect<void, AccountingClientError>;
+  readonly fetchKsefInvoices: (
+    input: FetchKsefInvoicesInput,
+  ) => Effect.Effect<
+    ReadonlyArray<KsefStagedInvoice>,
+    | TaxpayerProfileRequiredError
+    | JpkDateRangeInvalidError
+    | KsefNotConfiguredError
+    | KsefAuthenticationError
+    | KsefApiError
+    | AccountingClientError
+  >;
+  readonly importKsefInvoices: (
+    input: ImportKsefInvoicesInput,
+  ) => Effect.Effect<KsefImportResult, AccountingClientError>;
+}
+
+export class AccountingClient extends Context.Service<AccountingClient, AccountingClientApi>()(
+  "ksiega/client-runtime/accounting/AccountingClient",
+) {}
+
+const isUnauthorized = Schema.is(UnauthorizedError);
+
+export const reportingSessionExpiry = (client: AccountingClientApi) =>
+  Effect.map(SessionExpiry, ({ expire }) => {
+    const report = <A, E>(effect: Effect.Effect<A, E>) =>
+      Effect.tapError(effect, (error) => (isUnauthorized(error) ? expire : Effect.void));
+
+    return AccountingClient.of({
+      getTaxpayerProfile: report(client.getTaxpayerProfile),
+      saveTaxpayerProfile: (input) => report(client.saveTaxpayerProfile(input)),
+      listRevenueEntries: (year) => report(client.listRevenueEntries(year)),
+      createRevenueEntry: (input) => report(client.createRevenueEntry(input)),
+      updateRevenueEntry: (id, patch) => report(client.updateRevenueEntry(id, patch)),
+      removeRevenueEntry: (id) => report(client.removeRevenueEntry(id)),
+      lookupNbpRate: (currency, revenueDate) => report(client.lookupNbpRate(currency, revenueDate)),
+      listZusPayments: (year) => report(client.listZusPayments(year)),
+      recordZusPayment: (input) => report(client.recordZusPayment(input)),
+      removeZusPayment: (id) => report(client.removeZusPayment(id)),
+      getTaxYearSummary: (year) => report(client.getTaxYearSummary(year)),
+      exportJpkEwp: (request) => report(client.exportJpkEwp(request)),
+      getKsefConnection: report(client.getKsefConnection),
+      saveKsefConnection: (input) => report(client.saveKsefConnection(input)),
+      removeKsefConnection: report(client.removeKsefConnection),
+      fetchKsefInvoices: (input) => report(client.fetchKsefInvoices(input)),
+      importKsefInvoices: (input) => report(client.importKsefInvoices(input)),
+    });
+  });

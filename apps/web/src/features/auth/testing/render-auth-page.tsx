@@ -1,4 +1,5 @@
 import { RegistryProvider } from "@effect/atom-react";
+import { AccountingClient } from "@ksiega/client-runtime/accounting";
 import { clientLayer } from "@ksiega/client-runtime/atom-runtime";
 import {
   McpClientDirectory,
@@ -6,7 +7,6 @@ import {
   SignInMethodsClient,
 } from "@ksiega/client-runtime/identity";
 import type { McpClientDirectoryApi } from "@ksiega/client-runtime/identity";
-import { TodosClient } from "@ksiega/client-runtime/todos";
 import { SignInMethods } from "@ksiega/domain/identity/sign-in-methods";
 import type { SocialProvider } from "@ksiega/domain/identity/sign-in-methods";
 import { render } from "@testing-library/react";
@@ -52,7 +52,7 @@ const clientsFor = (
         ),
       }),
     ),
-    Layer.mock(TodosClient, {}),
+    Layer.mock(AccountingClient, {}),
   );
 
 export const renderAuthPage = (

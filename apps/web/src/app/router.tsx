@@ -2,6 +2,14 @@ import { createBrowserRouter, redirect } from "react-router";
 import type { RouteObject } from "react-router";
 
 import {
+  AccountingShell,
+  JpkExportPage,
+  KsefImportPage,
+  RevenueLedgerPage,
+  TaxesAndZusPage,
+  TaxpayerProfilePage,
+} from "../features/accounting/index.ts";
+import {
   CheckEmailPage,
   ConsentPage,
   EmailVerifiedPage,
@@ -12,15 +20,20 @@ import {
   SignInPage,
   SignUpPage,
 } from "../features/auth/index.ts";
-import { TodosPage } from "../features/todos/index.ts";
 import { AppLayout } from "./app-layout.tsx";
 import { NotFoundPage, RouteError } from "./route-error.tsx";
 import { SignedInLayout } from "./signed-in-layout.tsx";
 
 export const privateRoutes: Array<RouteObject> = [
   {
-    path: "todos",
-    element: <TodosPage />,
+    element: <AccountingShell />,
+    children: [
+      { path: "ewidencja", element: <RevenueLedgerPage /> },
+      { path: "podatki", element: <TaxesAndZusPage /> },
+      { path: "ksef", element: <KsefImportPage /> },
+      { path: "jpk", element: <JpkExportPage /> },
+      { path: "profil", element: <TaxpayerProfilePage /> },
+    ],
   },
   {
     path: "oauth/consent",
@@ -36,7 +49,7 @@ export const routes: Array<RouteObject> = [
     children: [
       {
         children: [
-          { index: true, loader: () => redirect("/todos") },
+          { index: true, loader: () => redirect("/ewidencja") },
           { path: "sign-in", loader: redirectSignedIn, element: <SignInPage /> },
           { path: "sign-up", loader: redirectSignedIn, element: <SignUpPage /> },
           { path: "check-email", element: <CheckEmailPage /> },

@@ -11,8 +11,6 @@ export { RevenueEntryRepositoryLayer } from "./revenue-entry.repository.ts";
 
 export { TaxpayerProfileRepositoryLayer } from "./taxpayer-profile.repository.ts";
 
-export { TodoRepositoryLayer } from "./todo.repository.ts";
-
 export { ZusPaymentRepositoryLayer } from "./zus-payment.repository.ts";
 
 export const AccountingRepositoryLayer = Layer.mergeAll(

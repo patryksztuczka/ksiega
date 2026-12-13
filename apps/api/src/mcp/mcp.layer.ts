@@ -1,12 +1,12 @@
 import { McpAuthenticationLayer } from "@ksiega/auth";
 import { toToolkitHandlers } from "@ksiega/capability";
 import { toCodeMode, toCodeModeHandlers } from "@ksiega/capability/code-mode";
+import { AccountingToolkit } from "@ksiega/domain/accounting/accounting.contracts";
 import { CurrentUser } from "@ksiega/domain/identity/current-user";
-import { TodosToolkit } from "@ksiega/domain/todos/todos.contracts";
 import { Layer } from "effect";
 import { McpProtocol, McpServer } from "effect/ai";
 
-import { TodosCapabilities } from "../capabilities/todos.capabilities.ts";
+import { AccountingCapabilities } from "../capabilities/accounting.capabilities.ts";
 
 const McpTransportLayer = McpServer.layerHttpRequestScoped({
   name: "ksiega",
@@ -15,13 +15,13 @@ const McpTransportLayer = McpServer.layerHttpRequestScoped({
   protocols: [McpProtocol.v2026_07_28],
 }).pipe(Layer.orDie, Layer.provide(McpAuthenticationLayer));
 
-const TodosCodeMode = toCodeMode(TodosCapabilities);
+const AccountingCodeMode = toCodeMode(AccountingCapabilities);
 
 export const McpLayer = Layer.mergeAll(
-  McpServer.toolkit(TodosToolkit).pipe(
-    Layer.provide(toToolkitHandlers(TodosToolkit, TodosCapabilities, [CurrentUser])),
+  McpServer.toolkit(AccountingToolkit).pipe(
+    Layer.provide(toToolkitHandlers(AccountingToolkit, AccountingCapabilities, [CurrentUser])),
   ),
-  McpServer.toolkit(TodosCodeMode.toolkit).pipe(
-    Layer.provide(toCodeModeHandlers(TodosCodeMode, [CurrentUser])),
+  McpServer.toolkit(AccountingCodeMode.toolkit).pipe(
+    Layer.provide(toCodeModeHandlers(AccountingCodeMode, [CurrentUser])),
   ),
 ).pipe(Layer.provide(McpTransportLayer));

@@ -6,7 +6,7 @@ import {
   TaxpayerProfileService,
   TaxSummaryService,
 } from "@ksiega/core/accounting";
-import { TodosService } from "@ksiega/core/todos";
+import { TaxYear } from "@ksiega/domain/accounting/zus-payment";
 import { AppRpcs } from "@ksiega/domain/rpcs";
 import { Cause, Effect, Layer, Logger, Option, Predicate, Redacted } from "effect";
 import { HttpClient, HttpClientResponse, HttpRouter, HttpServer } from "effect/http";
@@ -33,7 +33,6 @@ const rpcClientFor = (
 
     const { handler, dispose } = HttpRouter.toWebHandler(
       RpcLayer.pipe(
-        Layer.provide(Layer.mock(TodosService)({ list: () => Effect.succeed([]) })),
         Layer.provide(Layer.mock(TaxpayerProfileService)({ get: () => Effect.succeed(null) })),
         Layer.provide(Layer.mock(RevenueLedgerService)({ list: () => Effect.succeed([]) })),
         Layer.provide(Layer.mock(TaxSummaryService)({ listZusPayments: () => Effect.succeed([]) })),
@@ -114,7 +113,9 @@ describe("RpcLayer", () => {
           logged,
         );
 
-        const error = yield* client.listTodos({}).pipe(Effect.flip);
+        const error = yield* client
+          .listRevenueEntries({ year: TaxYear.make(2026) })
+          .pipe(Effect.flip);
 
         assert.strictEqual(error._tag, "AuthenticationUnavailableError");
         assert.strictEqual(logged.length, 1);
@@ -127,7 +128,9 @@ describe("RpcLayer", () => {
       const logged: Array<LoggedError> = [];
       const client = yield* rpcClientFor(() => Effect.succeed(null), logged);
 
-      const error = yield* client.listTodos({}).pipe(Effect.flip);
+      const error = yield* client
+        .listRevenueEntries({ year: TaxYear.make(2026) })
+        .pipe(Effect.flip);
 
       assert.strictEqual(error._tag, "UnauthorizedError");
       assert.deepStrictEqual(logged, []);

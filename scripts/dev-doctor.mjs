@@ -268,23 +268,30 @@ async function main() {
     return `${DEMO_USER.email} / ${DEMO_USER.password}${session.verified ? " verified through the mail in Mailpit," : ""} sign-in 200`;
   });
 
-  await check(results, "todos api", async () => {
+  await check(results, "accounting api", async () => {
     if (session === undefined) fail("skipped: no session");
 
-    const response = await rpcRequest(state.urls.web, "listTodos", {}, { cookie: session.cookie });
+    const response = await rpcRequest(
+      state.urls.web,
+      "listRevenueEntries",
+      { year: 2026 },
+      { cookie: session.cookie },
+    );
 
     if (response.status !== 200) {
-      fail(`POST /api/rpc (listTodos) answered ${String(response.status)} ${response.body}`);
+      fail(
+        `POST /api/rpc (listRevenueEntries) answered ${String(response.status)} ${response.body}`,
+      );
     }
 
     const line = response.body.trim().split("\n")[0] ?? "";
     const parsed = JSON.parse(line);
 
     if (!("value" in parsed.exit)) {
-      fail(`POST /api/rpc (listTodos) failed: ${line}`);
+      fail(`POST /api/rpc (listRevenueEntries) failed: ${line}`);
     }
 
-    return `POST /api/rpc (listTodos) as demo → 200, ${String(parsed.exit.value.todos.length)} todo(s)`;
+    return `POST /api/rpc (listRevenueEntries) as demo → 200, ${String(parsed.exit.value.entries.length)} entry(s)`;
   });
 
   for (const result of results) {
