@@ -8,16 +8,17 @@ A bounded context is a folder. A file's name says what role it plays: a record, 
 
 ```
 packages/domain/src/                 # the contract every side imports (06, schema.sharing)
-  api.ts                             # HttpApi: every group
-  system/health.http-api.ts
+  rpcs.ts                            # AppRpcs: every RPC group merged
+  system/health.rpcs.ts
   todos/
     todo.ts                          # Todo, TodoId, TodoTitle, NewTodo, TodoPatch
-    todo.errors.ts                   # errors that cross the wire, with httpApiStatus
-    todos.contracts.ts               # a defineContract per operation; TodosHttpApi, TodosRpcs, TodosToolkit
+    todo.errors.ts                   # errors that cross the wire
+    todos.contracts.ts               # a defineContract per operation; TodosRpcs, TodosToolkit
   identity/
     user.ts, current-user.ts         # User, UserId, the CurrentUser service tag
-    authentication.ts                # HttpApi and RPC middleware tags
+    authentication.ts                # RPC middleware tag
     authentication.errors.ts
+    sign-in-methods.ts, sign-in-methods.rpcs.ts
 
 packages/core/src/                   # bounded contexts: services, ports, pure functions (root ADR 0007)
   todos/
@@ -47,10 +48,9 @@ packages/client-runtime/src/         # what the apps share: api clients per cont
 apps/api/src/                        # a composition root
   server.ts                          # entry point on Node (10)
   app.layer.ts                       # routes + core + adapters, no host
-  capabilities/                      # one implement(...) per contract, served on every transport
+  capabilities/                      # one implement(...) per contract, served on RPC and MCP
     todos.capabilities.ts
-  http/                              # http.layer.ts, handlers of HttpApi-only groups (health.http.ts)
-  rpc/                               # rpc.layer.ts
+  rpc/                               # rpc.layer.ts, handlers of RPC-only groups (health.rpc.ts, sign-in-methods.rpc.ts)
   mcp/                               # mcp.layer.ts
 apps/infra/                          # the Alchemy stacks (root ADR 0013)
   alchemy.run.ts, api.Dockerfile     # default host: the api in a container
@@ -65,20 +65,20 @@ Organise by domain, not by kind. No `services/`, `helpers/`, `layers/` or `error
 
 File names are kebab-case. A plainly named file holds data or pure functions; every other file carries a role suffix with one meaning everywhere:
 
-| File                                              | Holds                                                                                                 |
-| ------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| `x.ts`                                            | data (Schemas, branded ids, records, [06](06-schema.md)) or pure functions. Never SQL or a dependency |
-| `x.errors.ts`                                     | tagged `*Error` classes ([02](02-typed-errors.md))                                                    |
-| `x.store.ts`                                      | a storage port `XStore` (`structure.stores`)                                                          |
-| `x.service.ts`                                    | business logic, `XService`                                                                            |
-| `x.repository.ts`                                 | the SQL behind one store. Only in `packages/database/src/`                                            |
-| `<system>-x.ts`                                   | another adapter in `packages/<system>/src/`, named after the system it talks to                       |
-| `x.layer.ts`                                      | a layer that composes others (`app.layer.ts`, `http.layer.ts`)                                        |
-| `x.contracts.ts` in `packages/domain`             | a `defineContract` per operation and their projections: `HttpApiGroup`, `RpcGroup`, `Toolkit`         |
-| `x.capabilities.ts` in `apps/api`                 | one `implement(contract, handler)` per contract                                                       |
-| `x.http-api.ts` in `packages/domain`, `x.http.ts` | an `HttpApiGroup` with no contracts behind it (health, sign-in methods) and its handlers              |
-| `index.ts`                                        | a module's or context's public surface                                                                |
-| `testing/index.ts`                                | what other modules' tests may use; production code never imports it                                   |
+| File                                         | Holds                                                                                                 |
+| -------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `x.ts`                                       | data (Schemas, branded ids, records, [06](06-schema.md)) or pure functions. Never SQL or a dependency |
+| `x.errors.ts`                                | tagged `*Error` classes ([02](02-typed-errors.md))                                                    |
+| `x.store.ts`                                 | a storage port `XStore` (`structure.stores`)                                                          |
+| `x.service.ts`                               | business logic, `XService`                                                                            |
+| `x.repository.ts`                            | the SQL behind one store. Only in `packages/database/src/`                                            |
+| `<system>-x.ts`                              | another adapter in `packages/<system>/src/`, named after the system it talks to                       |
+| `x.layer.ts`                                 | a layer that composes others (`app.layer.ts`, `rpc.layer.ts`)                                         |
+| `x.contracts.ts` in `packages/domain`        | a `defineContract` per operation and their projections: `RpcGroup`, `Toolkit`                         |
+| `x.capabilities.ts` in `apps/api`            | one `implement(contract, handler)` per contract                                                       |
+| `x.rpcs.ts` in `packages/domain`, `x.rpc.ts` | an `RpcGroup` with no contracts behind it (health, sign-in methods) and its handlers                  |
+| `index.ts`                                   | a module's or context's public surface                                                                |
+| `testing/index.ts`                           | what other modules' tests may use; production code never imports it                                   |
 
 Tests sit next to what they test. `*.test.ts` is a unit test; `*.integration.test.ts` needs Docker and runs under `pnpm test:integration`. The suffix alone decides which run picks a file up. Avoid other fixed file names (`errors.ts`, `schema.ts`): editor tabs become unreadable.
 

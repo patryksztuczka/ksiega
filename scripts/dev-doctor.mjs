@@ -70,16 +70,27 @@ const fail = (message) => {
   throw new Error(message);
 };
 
+const rpcRequest = (url, tag, payload, headers = {}) => {
+  const payloadField = payload === undefined ? "" : `,"payload":${JSON.stringify(payload)}`;
+  const body = `{"_tag":"Request","id":"1","tag":${JSON.stringify(tag)}${payloadField},"headers":[]}\n`;
+
+  return request(`${url}/api/rpc`, {
+    method: "POST",
+    headers: { "content-type": "application/x-ndjson", ...headers },
+    body,
+  });
+};
+
 async function healthOf(url) {
-  const response = await request(`${url}/api/health`, {});
+  const response = await rpcRequest(url, "healthCheck", undefined);
 
   if (response.status !== 200 || !response.body.includes('"ok"')) {
     fail(
-      `GET ${url}/api/health answered ${String(response.status)} ${response.body.slice(0, 200)}`,
+      `POST ${url}/api/rpc (healthCheck) answered ${String(response.status)} ${response.body.slice(0, 200)}`,
     );
   }
 
-  return `GET ${url}/api/health → 200 ${response.body}`;
+  return `POST ${url}/api/rpc (healthCheck) → 200`;
 }
 
 const VERIFY_LINK = /https?:\/\/\S*\/api\/auth\/verify-email\?\S+/;
@@ -253,13 +264,20 @@ async function main() {
   await check(results, "todos api", async () => {
     if (session === undefined) fail("skipped: no session");
 
-    const todos = await request(`${state.urls.web}/api/todos`, {
-      headers: { cookie: session.cookie },
-    });
+    const response = await rpcRequest(state.urls.web, "listTodos", {}, { cookie: session.cookie });
 
-    if (todos.status !== 200) fail(`GET /api/todos answered ${String(todos.status)} ${todos.body}`);
+    if (response.status !== 200) {
+      fail(`POST /api/rpc (listTodos) answered ${String(response.status)} ${response.body}`);
+    }
 
-    return `GET /api/todos as demo → 200, ${String(JSON.parse(todos.body).todos.length)} todo(s)`;
+    const line = response.body.trim().split("\n")[0] ?? "";
+    const parsed = JSON.parse(line);
+
+    if (!("value" in parsed.exit)) {
+      fail(`POST /api/rpc (listTodos) failed: ${line}`);
+    }
+
+    return `POST /api/rpc (listTodos) as demo → 200, ${String(parsed.exit.value.todos.length)} todo(s)`;
   });
 
   for (const result of results) {

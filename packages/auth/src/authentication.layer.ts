@@ -1,4 +1,4 @@
-import { HttpAuthentication, RpcAuthentication } from "@ksiega/domain/identity/authentication";
+import { RpcAuthentication } from "@ksiega/domain/identity/authentication";
 import {
   AuthenticationUnavailableError,
   UnauthorizedError,
@@ -7,7 +7,6 @@ import { CurrentUser } from "@ksiega/domain/identity/current-user";
 import { User, UserId } from "@ksiega/domain/identity/user";
 import { Effect, Layer } from "effect";
 import type { Headers } from "effect/http";
-import { HttpServerRequest } from "effect/http";
 
 import { Auth } from "./better-auth.ts";
 
@@ -28,20 +27,6 @@ const currentUserFrom = (auth: typeof Auth.Service, headers: Headers.Headers) =>
           ),
     ),
   );
-
-export const HttpAuthenticationLayer = Layer.effect(
-  HttpAuthentication,
-  Effect.gen(function* () {
-    const auth = yield* Auth;
-
-    return (httpEffect) =>
-      HttpServerRequest.HttpServerRequest.use((request) =>
-        currentUserFrom(auth, request.headers).pipe(
-          Effect.flatMap((user) => Effect.provideService(httpEffect, CurrentUser, user)),
-        ),
-      );
-  }),
-);
 
 export const RpcAuthenticationLayer = Layer.effect(
   RpcAuthentication,

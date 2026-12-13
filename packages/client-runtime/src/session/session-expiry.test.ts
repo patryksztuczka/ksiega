@@ -1,37 +1,50 @@
 import { assert, describe, it } from "@effect/vitest";
-import { Effect, Layer } from "effect";
+import { Effect, Layer, Predicate, Schema } from "effect";
 import { HttpClient, HttpClientResponse } from "effect/http";
 import { Atom, AtomRegistry } from "effect/reactivity";
 
 import { ApiOrigin } from "../api-origin/index.ts";
 import { clientLayer } from "../atom-runtime/index.ts";
-import { SignInMethodsHttpClientLayer } from "../identity/index.ts";
-import { todos, TodosHttpClientLayer } from "../todos/index.ts";
+import { McpClientDirectoryLayer, SignInMethodsRpcClientLayer } from "../identity/index.ts";
+import { todos, TodosRpcClientLayer } from "../todos/index.ts";
 import { onSessionExpired, sessionExpiries } from "./session-expiry.ts";
 
-const apiAnswering = (status: number, body: string) =>
+const RequestIdEnvelope = Schema.fromJsonString(
+  Schema.Struct({ id: Schema.Union([Schema.String, Schema.Finite]) }),
+);
+
+const rpcAnswering = (exitJson: string) =>
   Layer.succeed(
     HttpClient.HttpClient,
     HttpClient.make((request) =>
-      Effect.succeed(
-        HttpClientResponse.fromWeb(
+      Effect.gen(function* () {
+        const raw = Predicate.isTagged(request.body, "Uint8Array")
+          ? new TextDecoder().decode(request.body.body).trim()
+          : "";
+
+        const { id } = yield* Schema.decodeEffect(RequestIdEnvelope)(raw).pipe(Effect.orDie);
+        const body = `{"_tag":"Exit","requestId":${JSON.stringify(id)},"exit":${exitJson}}\n`;
+
+        return HttpClientResponse.fromWeb(
           request,
-          new Response(body, { status, headers: { "content-type": "application/json" } }),
-        ),
-      ),
+          new Response(body, { status: 200, headers: { "content-type": "application/x-ndjson" } }),
+        );
+      }),
     ),
   );
 
-const registryAnswering = (status: number, body: string) =>
+const registryAnswering = (exitJson: string) =>
   Effect.acquireRelease(
     Effect.sync(() =>
       AtomRegistry.make({
         initialValues: [
           Atom.initialValue(
             clientLayer,
-            Layer.mergeAll(TodosHttpClientLayer, SignInMethodsHttpClientLayer).pipe(
-              Layer.provide([ApiOrigin.layer("http://api.test"), apiAnswering(status, body)]),
-            ),
+            Layer.mergeAll(
+              TodosRpcClientLayer,
+              SignInMethodsRpcClientLayer,
+              McpClientDirectoryLayer,
+            ).pipe(Layer.provide([ApiOrigin.layer("http://api.test"), rpcAnswering(exitJson)])),
           ),
         ],
       }),
@@ -39,10 +52,13 @@ const registryAnswering = (status: number, body: string) =>
     (registry) => Effect.sync(() => registry.dispose()),
   );
 
+const UNAUTHORIZED_EXIT =
+  '{"_tag":"Failure","cause":[{"_tag":"Fail","error":{"_tag":"UnauthorizedError"}}]}';
+
 describe("sessionExpiries", () => {
   it.effect("counts a session the api refused, whichever atom made the call", () =>
     Effect.gen(function* () {
-      const registry = yield* registryAnswering(401, '{"_tag":"UnauthorizedError"}');
+      const registry = yield* registryAnswering(UNAUTHORIZED_EXIT);
 
       registry.mount(sessionExpiries);
 
@@ -55,7 +71,7 @@ describe("sessionExpiries", () => {
 
   it.effect("tells a watcher once per refused session", () =>
     Effect.gen(function* () {
-      const registry = yield* registryAnswering(401, '{"_tag":"UnauthorizedError"}');
+      const registry = yield* registryAnswering(UNAUTHORIZED_EXIT);
       const heard: Array<true> = [];
 
       yield* Effect.acquireRelease(
@@ -71,7 +87,7 @@ describe("sessionExpiries", () => {
 
   it.effect("stays put when the api answers", () =>
     Effect.gen(function* () {
-      const registry = yield* registryAnswering(200, `{"todos":[]}`);
+      const registry = yield* registryAnswering('{"_tag":"Success","value":{"todos":[]}}');
 
       yield* AtomRegistry.getResult(registry, todos);
 

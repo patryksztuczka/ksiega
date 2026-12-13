@@ -37,7 +37,6 @@ export const ListBooks = defineContract("listBooks", {
   output: Schema.Struct({ books: Schema.Array(Book) }),
   failure: Schema.Never,
   annotations: { readOnly: true, idempotent: true },
-  http: { method: "GET", path: "/books" },
 });
 
 export const GetBook = defineContract("getBook", {
@@ -50,7 +49,6 @@ export const GetBook = defineContract("getBook", {
   output: Book,
   failure: BookNotFoundError,
   annotations: { readOnly: true },
-  http: { method: "GET", path: "/books/:id" },
 });
 
 export const AddBook = defineContract("addBook", {
@@ -59,7 +57,6 @@ export const AddBook = defineContract("addBook", {
   input: Schema.Struct({ title: Schema.String }),
   output: Book,
   failure: Schema.Never,
-  http: { method: "POST", path: "/books", status: 201 },
 });
 
 export const RemoveBook = defineContract("removeBook", {
@@ -69,7 +66,6 @@ export const RemoveBook = defineContract("removeBook", {
   output: Schema.Void,
   failure: BookNotFoundError,
   annotations: { destructive: true },
-  http: { method: "DELETE", path: "/books/:id" },
 });
 
 export const BorrowBook = defineContract("borrowBook", {

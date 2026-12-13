@@ -5,7 +5,7 @@ import { HttpClient, HttpClientError, HttpClientResponse } from "effect/http";
 
 import { ApiOrigin } from "../api-origin/index.ts";
 import { SessionExpiry } from "../session/index.ts";
-import { McpClientDirectory, McpClientDirectoryHttpLayer } from "./mcp-client-directory.ts";
+import { McpClientDirectory, McpClientDirectoryLayer } from "./mcp-client-directory.ts";
 
 const json = (status: number, body: string) =>
   new Response(body, { status, headers: { "content-type": "application/json" } });
@@ -38,14 +38,14 @@ const directory = (
   httpClient: Layer.Layer<HttpClient.HttpClient>,
   expiry: Layer.Layer<SessionExpiry> = Layer.succeed(SessionExpiry, { expire: Effect.void }),
 ) =>
-  McpClientDirectoryHttpLayer.pipe(
+  McpClientDirectoryLayer.pipe(
     Layer.provide([ApiOrigin.layer("http://api.test"), httpClient, expiry]),
   );
 
 const profileOf = (clientId: string) =>
   McpClientDirectory.use((clients) => clients.profileOf(McpClientId.make(clientId)));
 
-describe("McpClientDirectoryHttpLayer", () => {
+describe("McpClientDirectoryLayer", () => {
   it.effect("reads the MCP client's public name from better-auth", () =>
     Effect.gen(function* () {
       const urls = yield* Ref.make<ReadonlyArray<string>>([]);

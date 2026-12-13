@@ -15,15 +15,11 @@ export class SandboxError extends Schema.TaggedError<
 export class ExecuteError extends Schema.TaggedError<
   ExecuteError,
   { readonly brand: unique symbol }
->()(
-  "ExecuteError",
-  {
-    ...SandboxDiagnostic.fields,
-    logs: Schema.Array(Schema.String),
-    toolCalls: Schema.Array(Schema.String),
-    truncated: Schema.Boolean,
-  },
-  { httpApiStatus: 422 },
-) {}
+>()("ExecuteError", {
+  ...SandboxDiagnostic.fields,
+  logs: Schema.Array(Schema.String),
+  toolCalls: Schema.Array(Schema.String),
+  truncated: Schema.Boolean,
+}) {}
 
 export const ExecuteFailure = Schema.Union([SandboxError, ExecuteError]);

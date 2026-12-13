@@ -1,21 +1,13 @@
 import { TodosRpcs } from "@ksiega/domain/todos/todos.contracts";
 import { Effect, Layer } from "effect";
-import { RpcClient, RpcSerialization } from "effect/rpc";
+import { RpcClient } from "effect/rpc";
 
-import { ApiOrigin } from "../api-origin/index.ts";
+import { RpcProtocolLayer } from "../api-origin/index.ts";
 import { TodosUnavailableError } from "./todos-client.errors.ts";
 import { reportingSessionExpiry, TodosClient } from "./todos-client.ts";
 
 const unavailable = (error: { readonly message: string }) =>
   Effect.fail(new TodosUnavailableError({ reason: error.message }));
-
-const RpcProtocolLayer = Layer.unwrap(
-  Effect.gen(function* () {
-    const { origin } = yield* ApiOrigin;
-
-    return RpcClient.layerProtocolHttp({ url: new URL("/api/rpc", origin).href });
-  }),
-).pipe(Layer.provide(RpcSerialization.layerNdjson));
 
 export const TodosRpcClientLayer = Layer.effect(
   TodosClient,

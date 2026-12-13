@@ -5,7 +5,7 @@ import { BookId } from "./shelf-id.ts";
 export class BookNotFoundError extends Schema.TaggedError<
   BookNotFoundError,
   { readonly brand: unique symbol }
->()("BookNotFoundError", { id: BookId }, { httpApiStatus: 404 }) {}
+>()("BookNotFoundError", { id: BookId }) {}
 
 export class OutOfStockError extends Schema.TaggedError<
   OutOfStockError,

@@ -167,11 +167,16 @@ async function stopChildren(pids) {
   for (const pid of running) signalGroup(pid, "SIGKILL");
 }
 
-async function answers(url) {
+async function answersHealth(baseUrl) {
   try {
-    const response = await fetch(url, { signal: AbortSignal.timeout(2_000) });
+    const response = await fetch(`${baseUrl}/api/rpc`, {
+      method: "POST",
+      headers: { "content-type": "application/x-ndjson" },
+      body: '{"_tag":"Request","id":"1","tag":"healthCheck","headers":[]}\n',
+      signal: AbortSignal.timeout(2_000),
+    });
 
-    return response.ok;
+    return response.ok && (await response.text()).includes('"ok"');
   } catch {
     return false;
   }
@@ -183,7 +188,7 @@ async function waitUntilReady(urls, children) {
   while (Date.now() < deadline) {
     if (children.some((child) => child.exitCode !== null)) return false;
 
-    if ((await answers(`${urls.api}/api/health`)) && (await answers(`${urls.web}/api/health`))) {
+    if ((await answersHealth(urls.api)) && (await answersHealth(urls.web))) {
       return true;
     }
 
@@ -291,7 +296,7 @@ async function up(root) {
       `dev: ready. Open ${urls.web}; mail lands in ${urls.mailpit}. State in .dev/state.json, logs in .dev/logs/. Stop with Ctrl-C or pnpm dev:stop.\n`,
     );
   } else if (!stopping) {
-    process.stderr.write("dev: the api or the web app did not answer /api/health in time\n");
+    process.stderr.write("dev: the api or the web app did not answer healthCheck RPC in time\n");
     await shutdown(1);
   }
 

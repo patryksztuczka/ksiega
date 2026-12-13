@@ -1,8 +1,7 @@
-import { defineContract, toHttpApiGroup, toRpcGroup, toToolkit } from "@ksiega/capability";
+import { defineContract, toRpcGroup, toToolkit } from "@ksiega/capability";
 import { Schema } from "effect";
-import { OpenApi } from "effect/http-api";
 
-import { HttpAuthentication, RpcAuthentication } from "../identity/authentication.ts";
+import { RpcAuthentication } from "../identity/authentication.ts";
 import { TodoNotFoundError } from "./todo.errors.ts";
 import { NewTodo, Todo, TodoId, TodoPatch } from "./todo.ts";
 
@@ -14,7 +13,6 @@ export const ListTodos = defineContract("listTodos", {
   output: Schema.Struct({ todos: Schema.Array(Todo) }),
   failure: Schema.Never,
   annotations: { readOnly: true, idempotent: true },
-  http: { method: "GET", path: "/" },
 });
 
 export const CreateTodo = defineContract("createTodo", {
@@ -24,7 +22,6 @@ export const CreateTodo = defineContract("createTodo", {
   input: NewTodo,
   output: Todo,
   failure: Schema.Never,
-  http: { method: "POST", path: "/", status: 201 },
 });
 
 export const UpdateTodo = defineContract("updateTodo", {
@@ -35,7 +32,6 @@ export const UpdateTodo = defineContract("updateTodo", {
   output: Todo,
   failure: TodoNotFoundError,
   annotations: { idempotent: true },
-  http: { method: "PATCH", path: "/:id" },
 });
 
 export const RemoveTodo = defineContract("removeTodo", {
@@ -46,15 +42,9 @@ export const RemoveTodo = defineContract("removeTodo", {
   output: Schema.Void,
   failure: TodoNotFoundError,
   annotations: { destructive: true },
-  http: { method: "DELETE", path: "/:id" },
 });
 
 export const TodosContracts = [ListTodos, CreateTodo, UpdateTodo, RemoveTodo] as const;
-
-export class TodosHttpApi extends toHttpApiGroup("todos", TodosContracts)
-  .middleware(HttpAuthentication)
-  .prefix("/api/todos")
-  .annotateMerge(OpenApi.annotations({ title: "Todos" })) {}
 
 export class TodosRpcs extends toRpcGroup(TodosContracts).middleware(RpcAuthentication) {}
 

@@ -5,8 +5,6 @@ export {
   type Contract,
   type DefineContractOptions,
   type FailureOf,
-  type HttpMethod,
-  type HttpRoute,
   type InputOf,
   type InputSchema,
   type NameOf,
@@ -21,10 +19,6 @@ export {
   type ContractsOf,
   type RequirementsOf,
 } from "./implement.ts";
-
-export { toHttpApiGroup, type EndpointOf, type HttpApiGroupOf } from "./http-api.ts";
-
-export { toHttpApiHandlers, type HttpApiHandlersLayer } from "./http-api-handlers.ts";
 
 export {
   toRpcGroup,

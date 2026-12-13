@@ -46,7 +46,7 @@ const PublicClient = Schema.Struct({
 const unavailable = (error: { readonly message: string }) =>
   new McpClientDirectoryUnavailableError({ reason: error.message });
 
-export const McpClientDirectoryHttpLayer = Layer.effect(
+export const McpClientDirectoryLayer = Layer.effect(
   McpClientDirectory,
   Effect.gen(function* () {
     const { origin } = yield* ApiOrigin;

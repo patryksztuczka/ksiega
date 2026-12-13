@@ -20,12 +20,10 @@ const CONTENT_TYPES = {
   ".woff2": "font/woff2",
 };
 
-const SIGNED_OUT_API = new Map([
-  ["/api/auth/get-session", null],
-  [
-    "/api/sign-in-methods",
-    { emailVerificationRequired: true, socialProviders: ["github", "google"] },
-  ],
+const SIGNED_OUT_API = new Map([["/api/auth/get-session", null]]);
+
+const SIGNED_OUT_RPC = new Map([
+  ["signInMethods", { emailVerificationRequired: true, socialProviders: ["github", "google"] }],
 ]);
 
 const PAGES = [
@@ -41,6 +39,19 @@ function assetPath(dist, pathname) {
   return inside && statSync(file, { throwIfNoEntry: false })?.isFile() === true ? file : undefined;
 }
 
+function readBody(request) {
+  return new Promise((resolve, reject) => {
+    let body = "";
+
+    request.setEncoding("utf8");
+    request.on("data", (chunk) => {
+      body += chunk;
+    });
+    request.on("end", () => resolve(body));
+    request.on("error", reject);
+  });
+}
+
 function serve(dist, unexpectedApiCalls) {
   const server = createServer((request, response) => {
     const { pathname } = new URL(request.url ?? "/", "http://web-boot.local");
@@ -49,6 +60,38 @@ function serve(dist, unexpectedApiCalls) {
       response
         .writeHead(200, { "content-type": "application/json" })
         .end(JSON.stringify(SIGNED_OUT_API.get(pathname)));
+
+      return;
+    }
+
+    if (pathname === "/api/rpc" || pathname === "/api/rpc/") {
+      void readBody(request).then((raw) => {
+        const lines = raw
+          .split("\n")
+          .map((line) => line.trim())
+          .filter((line) => line !== "");
+
+        const outputs = [];
+
+        for (const line of lines) {
+          const envelope = JSON.parse(line);
+
+          if (!SIGNED_OUT_RPC.has(envelope.tag)) {
+            unexpectedApiCalls.push(`RPC ${String(envelope.tag)}`);
+            response.writeHead(503).end();
+
+            return;
+          }
+
+          outputs.push(
+            `{"_tag":"Exit","requestId":${JSON.stringify(envelope.id)},"exit":{"_tag":"Success","value":${JSON.stringify(SIGNED_OUT_RPC.get(envelope.tag))}}}`,
+          );
+        }
+
+        response
+          .writeHead(200, { "content-type": "application/x-ndjson" })
+          .end(`${outputs.join("\n")}\n`);
+      });
 
       return;
     }

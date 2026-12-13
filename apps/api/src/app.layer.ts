@@ -7,11 +7,10 @@ import { Config, Effect, Layer } from "effect";
 import { HttpMiddleware, HttpRouter, HttpServerRequest } from "effect/http";
 import type { SqlClient } from "effect/sql";
 
-import { HttpLayer } from "./http/http.layer.ts";
 import { McpLayer } from "./mcp/mcp.layer.ts";
 import { RpcLayer } from "./rpc/rpc.layer.ts";
 
-export const AppLayer = Layer.mergeAll(HttpLayer, RpcLayer, McpLayer).pipe(
+export const AppLayer = Layer.mergeAll(RpcLayer, McpLayer).pipe(
   Layer.provide(TodosService.layer),
   Layer.provide(TodoRepositoryLayer),
 );

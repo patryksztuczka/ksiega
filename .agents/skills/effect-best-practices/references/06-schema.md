@@ -57,7 +57,7 @@ todos.update(owner, user.id, patch); // compile error: UserId is not a TodoId
 
 ### schema.decode: decode at the boundary, trust types inside
 
-Input from outside the process (HTTP bodies, RPC payloads, DB rows, `localStorage`, env) is decoded once, at the boundary, with `Schema.decodeUnknownEffect`. HttpApi and RPC decode payloads and encode answers for you from the contract. Internal code trusts types and never validates again.
+Input from outside the process (HTTP bodies, RPC payloads, DB rows, `localStorage`, env) is decoded once, at the boundary, with `Schema.decodeUnknownEffect`. Effect RPC decodes payloads and encodes answers for you from the contract. Internal code trusts types and never validates again.
 
 ```ts
 // good
@@ -75,7 +75,7 @@ const row = Schema.decodeUnknownSync(TodoRow)(raw);
 
 ### schema.sharing: a contract that crosses an app boundary lives in `packages/domain`
 
-Records, ids, wire errors, every contract and its projections (`x.contracts.ts`), the `HttpApi`, and the auth middleware tags live in `packages/domain`. The api implements them, the web app and the CLI call them, and all three validate with the same definition. `packages/domain` imports only `effect` and `@ksiega/capability`, so the browser can bundle it. Why: root ADR 0014.
+Records, ids, wire errors, every contract and its projections (`x.contracts.ts`), `AppRpcs`, and the auth middleware tag live in `packages/domain`. The api implements them, the web app calls them, and both validate with the same definition. `packages/domain` imports only `effect` and `@ksiega/capability`, so the browser can bundle it. Why: root ADR 0014.
 
 ### schema.forms: a form validates with the contract's schema
 

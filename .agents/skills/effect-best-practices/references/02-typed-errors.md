@@ -1,12 +1,12 @@
 # 02 · Typed errors
 
-The E channel is how a function says what can go wrong. When every expected failure is a named, tagged value, a caller can recover from it by tag, the HTTP and RPC layers encode it, and a log line says what happened without a stack trace.
+The E channel is how a function says what can go wrong. When every expected failure is a named, tagged value, a caller can recover from it by tag, the RPC layer encodes it, and a log line says what happened without a stack trace.
 
 ## Rules
 
 ### errors.base: domain errors are `Schema.TaggedError`
 
-Every domain error extends `Schema.TaggedError`. It is yieldable, a handler catches it by tag, and it encodes over HTTP and RPC with the same schema. Nothing extends `Error` or another built-in error class, tests included (`@ksiega/effect/no-error-subclass`).
+Every domain error extends `Schema.TaggedError`. It is yieldable, a handler catches it by tag, and it encodes over RPC with the same schema. Nothing extends `Error` or another built-in error class, tests included (`@ksiega/effect/no-error-subclass`).
 
 Pass `{ readonly brand: unique symbol }` as the second type argument. Two error classes with the same fields are otherwise assignable to each other, and the compiler would let one stand in for the other.
 
@@ -15,7 +15,7 @@ Pass `{ readonly brand: unique symbol }` as the second type argument. Two error 
 export class TodoNotFoundError extends Schema.TaggedError<
   TodoNotFoundError,
   { readonly brand: unique symbol }
->()("TodoNotFoundError", { id: TodoId }, { httpApiStatus: 404 }) {}
+>()("TodoNotFoundError", { id: TodoId }) {}
 
 // in an Effect.gen / Effect.fn body: always `return yield*`
 return yield * new TodoNotFoundError({ id });
@@ -23,7 +23,7 @@ return yield * new TodoNotFoundError({ id });
 
 ### errors.home: an error lives in a `*.errors.ts` file
 
-An error that crosses the wire (a contract's `failure`, or an HttpApi endpoint's `error`) lives in `packages/domain/src/<context>/<x>.errors.ts`, beside the contract that names it. An error only the server sees, such as a store's storage failure, lives in the module's `x.errors.ts` under `packages/core/src/<context>/`. `@ksiega/effect/tagged-error-naming` refuses an error class anywhere else.
+An error that crosses the wire (a contract's `failure`, or an RPC's `error`) lives in `packages/domain/src/<context>/<x>.errors.ts`, beside the contract that names it. An error only the server sees, such as a store's storage failure, lives in the module's `x.errors.ts` under `packages/core/src/<context>/`. `@ksiega/effect/tagged-error-naming` refuses an error class anywhere else.
 
 ### errors.naming: the name ends in `Error` and equals the tag
 
@@ -76,10 +76,6 @@ export class MigrationFailedError extends Schema.TaggedError<
   }
 }
 ```
-
-### errors.http: the status code lives in the contract
-
-An error that an HttpApi endpoint returns declares its status as the third argument, `{ httpApiStatus: 404 }`. The handler fails with the error; it never builds a response by hand. A contract's `failure` without a status answers 422 (root ADR 0014). An undeclared failure reaching the HTTP layer is a 500 and a bug.
 
 ### errors.defects: failures versus defects
 

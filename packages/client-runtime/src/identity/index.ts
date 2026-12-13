@@ -1,4 +1,4 @@
-export { SignInMethodsClient, SignInMethodsHttpClientLayer } from "./sign-in-methods-client.ts";
+export { SignInMethodsClient, SignInMethodsRpcClientLayer } from "./sign-in-methods-client.ts";
 
 export type { SignInMethodsClientApi } from "./sign-in-methods-client.ts";
 
@@ -8,7 +8,7 @@ export { signInMethods } from "./sign-in-methods.atoms.ts";
 
 export {
   McpClientDirectory,
-  McpClientDirectoryHttpLayer,
+  McpClientDirectoryLayer,
   McpClientProfile,
 } from "./mcp-client-directory.ts";
 

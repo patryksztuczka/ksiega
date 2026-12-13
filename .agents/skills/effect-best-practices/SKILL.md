@@ -1,6 +1,6 @@
 ---
 name: effect-best-practices
-description: House rules for Effect v4 code in this repository. Use whenever you write, review or refactor Effect code (apps/api, apps/cli, apps/infra, packages/domain, apps/web/src/runtime.ts and feature api hooks): services and layers, typed errors, Schema, Config, HttpApi and RPC handlers, repositories, retries, entry points, and @effect/vitest tests. Also use when a lint message links to .agents/skills/effect-best-practices/references/.
+description: House rules for Effect v4 code in this repository. Use whenever you write, review or refactor Effect code (apps/api, apps/infra, packages/domain, apps/web/src/runtime.ts and feature api hooks): services and layers, typed errors, Schema, Config, RPC and MCP handlers, repositories, retries, entry points, and @effect/vitest tests. Also use when a lint message links to .agents/skills/effect-best-practices/references/.
 ---
 
 # Effect best practices
@@ -13,16 +13,16 @@ How Effect code is written here. Each rule has an id (`errors.naming`); cite it 
 
 ## Which reference to read
 
-| You are…                                                   | Read                                                                                                                                        |
-| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| adding a service, a store, a module or a context           | [04](references/04-services-and-layers.md), [05](references/05-project-structure.md)                                                        |
-| adding an endpoint or an RPC                               | [06](references/06-schema.md) `schema.sharing`, [02](references/02-typed-errors.md) `errors.http`, [05](references/05-project-structure.md) |
-| writing SQL or a migration                                 | [05](references/05-project-structure.md) `structure.stores`, [12](references/12-test-layers-and-infrastructure.md)                          |
-| reading an env var or a secret                             | [07](references/07-configuration.md)                                                                                                        |
-| touching `server.ts`, `worker.ts`, `main.ts`, `runtime.ts` | [10](references/10-runtimes-and-entry-points.md)                                                                                            |
-| writing a test                                             | [11](references/11-testing.md), [12](references/12-test-layers-and-infrastructure.md)                                                       |
-| writing a form or reading data in an app                   | [06](references/06-schema.md) `schema.forms`, [10](references/10-runtimes-and-entry-points.md) `runtime.web`                                |
-| fixing a lint error                                        | the reference the message links to; [13](references/13-lint-rules.md) for the full list                                                     |
+| You are…                                                   | Read                                                                                                                          |
+| ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| adding a service, a store, a module or a context           | [04](references/04-services-and-layers.md), [05](references/05-project-structure.md)                                          |
+| adding an RPC or MCP tool                                  | [06](references/06-schema.md) `schema.sharing`, [02](references/02-typed-errors.md), [05](references/05-project-structure.md) |
+| writing SQL or a migration                                 | [05](references/05-project-structure.md) `structure.stores`, [12](references/12-test-layers-and-infrastructure.md)            |
+| reading an env var or a secret                             | [07](references/07-configuration.md)                                                                                          |
+| touching `server.ts`, `worker.ts`, `main.ts`, `runtime.ts` | [10](references/10-runtimes-and-entry-points.md)                                                                              |
+| writing a test                                             | [11](references/11-testing.md), [12](references/12-test-layers-and-infrastructure.md)                                         |
+| writing a form or reading data in an app                   | [06](references/06-schema.md) `schema.forms`, [10](references/10-runtimes-and-entry-points.md) `runtime.web`                  |
+| fixing a lint error                                        | the reference the message links to; [13](references/13-lint-rules.md) for the full list                                       |
 
 ## Rule index
 
@@ -37,7 +37,6 @@ How Effect code is written here. Each rule has an id (`errors.naming`); cite it 
 | `errors.naming`       | the class ends in `Error` and the tag equals the class name                         | 02  |
 | `errors.granularity`  | one class per failure, one union per module                                         | 02  |
 | `errors.context`      | name the failure, keep its source, say how to fix it                                | 02  |
-| `errors.http`         | `httpApiStatus` on the error, not a hand-built response                             | 02  |
 | `errors.defects`      | failures are typed, bugs are defects; `try` always has `catch`                      | 02  |
 | `errors.values`       | a pure function that can refuse returns a `Result`                                  | 02  |
 | `retry.while`         | retry inline, only the errors you name as transient                                 | 03  |
