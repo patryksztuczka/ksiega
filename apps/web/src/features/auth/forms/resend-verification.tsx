@@ -2,8 +2,8 @@ import { Button } from "@ksiega/ui/components/button";
 import { useState } from "react";
 
 import { m } from "../../../paraglide/messages.js";
+import { Notice } from "../../../shared/feedback/notice.tsx";
 import { useAuthGateway } from "../api/auth-gateway-context.tsx";
-import { Notice } from "../components/auth-page.tsx";
 import { absoluteUrl } from "../redirect-to.ts";
 
 export const ResendVerification = ({ email }: { readonly email: string }) => {

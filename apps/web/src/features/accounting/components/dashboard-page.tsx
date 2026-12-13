@@ -80,7 +80,9 @@ const NextPaymentCard = ({
 }) => (
   <section className="flex flex-col justify-between gap-6 rounded-3xl bg-linear-to-br from-[#ff8f45] via-brand to-[#d2470c] p-6 text-white shadow-card">
     <div className="flex items-center justify-between gap-3">
-      <span className="text-[15px] font-medium">Najbliższa płatność</span>
+      <span className="text-[15px] font-medium">
+        {next?.overdue === true ? "Zaległa płatność" : "Najbliższa płatność"}
+      </span>
       <Link
         to={taxesPath}
         aria-label="Przejdź do rozliczeń"

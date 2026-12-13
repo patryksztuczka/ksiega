@@ -5,8 +5,9 @@ import { useForm, useFormState } from "react-hook-form";
 import { Link, useSearchParams } from "react-router";
 
 import { m } from "../../../paraglide/messages.js";
+import { Notice } from "../../../shared/feedback/notice.tsx";
 import { useAuthGateway } from "../api/auth-gateway-context.tsx";
-import { AuthPage, Notice, PRIMARY_ACTION } from "../components/auth-page.tsx";
+import { AuthPage, PRIMARY_ACTION } from "../components/auth-page.tsx";
 import { ResetPasswordForm } from "./auth-form.schema.ts";
 import type { ResetPasswordFormValues, ResetPasswordInput } from "./auth-form.schema.ts";
 import { FormField } from "./form-field.tsx";

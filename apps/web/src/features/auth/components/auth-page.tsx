@@ -1,10 +1,6 @@
 import type { ReactNode } from "react";
 
-export { Notice } from "../../../shared/feedback/notice.tsx";
-
 export const PRIMARY_ACTION = "h-12 w-full text-[15px]";
-
-export const SECONDARY_ACTION = PRIMARY_ACTION;
 
 export const AuthPage = ({
   title,

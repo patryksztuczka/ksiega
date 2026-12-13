@@ -3,10 +3,11 @@ import { Button } from "@ksiega/ui/components/button";
 import { useState } from "react";
 
 import { m } from "../../../paraglide/messages.js";
+import { Notice } from "../../../shared/feedback/notice.tsx";
 import { useAuthGateway } from "../api/auth-gateway-context.tsx";
 import { useSocialProviders } from "../api/sign-in-methods.ts";
 import { absoluteUrl } from "../redirect-to.ts";
-import { Divider, Notice, SECONDARY_ACTION } from "./auth-page.tsx";
+import { Divider, PRIMARY_ACTION } from "./auth-page.tsx";
 
 const PROVIDER_NAMES = { github: "GitHub", google: "Google" } satisfies Record<
   SocialProvider,
@@ -70,7 +71,7 @@ export const SocialButtons = ({ redirectTo }: { readonly redirectTo: string }) =
               key={provider}
               type="button"
               variant="outline"
-              className={SECONDARY_ACTION}
+              className={PRIMARY_ACTION}
               onClick={() => continueWith(provider)}
             >
               <Mark />

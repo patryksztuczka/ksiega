@@ -8,8 +8,9 @@ import { useState } from "react";
 import { useSearchParams } from "react-router";
 
 import { m } from "../../../paraglide/messages.js";
+import { Notice } from "../../../shared/feedback/notice.tsx";
 import { useAuthGateway } from "../api/auth-gateway-context.tsx";
-import { AuthPage, Notice, PRIMARY_ACTION, SECONDARY_ACTION } from "../components/auth-page.tsx";
+import { AuthPage, PRIMARY_ACTION } from "../components/auth-page.tsx";
 import { isMcpRequestExpired, mcpClientRequest } from "../mcp-client-request.ts";
 import type { McpClientRequest } from "../mcp-client-request.ts";
 
@@ -92,7 +93,7 @@ const ConsentForm = ({
         <Button
           type="button"
           variant="outline"
-          className={SECONDARY_ACTION}
+          className={PRIMARY_ACTION}
           disabled={decision.kind === "sending"}
           onClick={() => answer(false)}
         >
@@ -112,7 +113,7 @@ const ProfileUnavailable = ({
 }) => (
   <AuthPage title={m.auth_consent_unavailable_title()}>
     <Notice tone="error">{m.auth_failed({ reason })}</Notice>
-    <Button type="button" variant="outline" className={SECONDARY_ACTION} onClick={onRetry}>
+    <Button type="button" variant="outline" className={PRIMARY_ACTION} onClick={onRetry}>
       {m.auth_consent_retry()}
     </Button>
   </AuthPage>
