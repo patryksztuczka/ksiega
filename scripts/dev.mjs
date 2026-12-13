@@ -172,11 +172,16 @@ async function answersHealth(baseUrl) {
     const response = await fetch(`${baseUrl}/api/rpc`, {
       method: "POST",
       headers: { "content-type": "application/x-ndjson" },
-      body: '{"_tag":"Request","id":"1","tag":"healthCheck","headers":[]}\n',
+      body: '{"_tag":"Request","id":"1","tag":"healthCheck","payload":null,"headers":[]}\n',
       signal: AbortSignal.timeout(2_000),
     });
 
-    return response.ok && (await response.text()).includes('"ok"');
+    if (!response.ok) return false;
+
+    const line = (await response.text()).trim().split("\n")[0] ?? "";
+    const parsed = JSON.parse(line);
+
+    return parsed?.exit?.value?.status === "ok";
   } catch {
     return false;
   }

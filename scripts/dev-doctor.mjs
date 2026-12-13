@@ -70,9 +70,8 @@ const fail = (message) => {
   throw new Error(message);
 };
 
-const rpcRequest = (url, tag, payload, headers = {}) => {
-  const payloadField = payload === undefined ? "" : `,"payload":${JSON.stringify(payload)}`;
-  const body = `{"_tag":"Request","id":"1","tag":${JSON.stringify(tag)}${payloadField},"headers":[]}\n`;
+const rpcRequest = (url, tag, payload = null, headers = {}) => {
+  const body = `{"_tag":"Request","id":"1","tag":${JSON.stringify(tag)},"payload":${JSON.stringify(payload)},"headers":[]}\n`;
 
   return request(`${url}/api/rpc`, {
     method: "POST",
@@ -82,9 +81,17 @@ const rpcRequest = (url, tag, payload, headers = {}) => {
 };
 
 async function healthOf(url) {
-  const response = await rpcRequest(url, "healthCheck", undefined);
+  const response = await rpcRequest(url, "healthCheck");
+  const line = response.body.trim().split("\n")[0] ?? "";
+  let status = undefined;
 
-  if (response.status !== 200 || !response.body.includes('"ok"')) {
+  try {
+    status = JSON.parse(line)?.exit?.value?.status;
+  } catch {
+    status = undefined;
+  }
+
+  if (response.status !== 200 || status !== "ok") {
     fail(
       `POST ${url}/api/rpc (healthCheck) answered ${String(response.status)} ${response.body.slice(0, 200)}`,
     );
