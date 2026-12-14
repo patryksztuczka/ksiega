@@ -32,6 +32,15 @@
   letter-spacing: -0.02em;
 }
 
+@page invoice {
+  size: A4 portrait;
+  margin: 16mm;
+}
+
+@utility print-invoice {
+  page: invoice;
+}
+
 @utility figure {
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.02em;
