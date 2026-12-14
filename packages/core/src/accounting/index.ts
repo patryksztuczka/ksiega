@@ -1,4 +1,8 @@
+export { BuyerService, type BuyerServiceApi } from "./buyer.service.ts";
+
 export { BuyerStore, type BuyerStoreApi, type UpsertBuyer } from "./buyer.store.ts";
+
+export { InvoiceService, type InvoiceServiceApi } from "./invoice.service.ts";
 
 export {
   InvoiceStore,
