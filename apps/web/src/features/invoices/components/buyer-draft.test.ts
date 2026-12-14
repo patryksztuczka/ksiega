@@ -84,6 +84,24 @@ describe("resolveBuyerForm", () => {
     });
   });
 
+  it("sends a company outside the Union to the other kind of number", () => {
+    expect(errorsOf({ identifierKind: "EuVat", identifier: "CH123456789" })).toEqual({
+      identifier: "Litery CH nie oznaczają kraju Unii. Dla firmy spoza Unii wybierz „Inny numer”.",
+    });
+    expect(errorsOf({ identifierKind: "EuVat", identifier: "gb 123 456 789" })).toEqual({
+      identifier: "Litery GB nie oznaczają kraju Unii. Dla firmy spoza Unii wybierz „Inny numer”.",
+    });
+  });
+
+  it("says a Greek number starts with EL and how long a number may be", () => {
+    expect(errorsOf({ identifierKind: "EuVat", identifier: "GR123456789" })).toEqual({
+      identifier: "Grecki numer VAT UE zaczyna się od liter EL, na przykład EL123456789.",
+    });
+    expect(errorsOf({ identifierKind: "EuVat", identifier: "DE1" })).toEqual({
+      identifier: "Po literach kraju numer VAT UE ma od 2 do 12 znaków, na przykład DE123456789.",
+    });
+  });
+
   it("takes any foreign number and none at all for a private person", () => {
     const abroad = { countryCode: "US", postalCode: "94105" };
 

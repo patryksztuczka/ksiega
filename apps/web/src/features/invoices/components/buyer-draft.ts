@@ -2,6 +2,7 @@ import {
   BuyerName,
   BuyerTaxIdentifier,
   countryOfEuVatNumber,
+  EU_VAT_PREFIXES,
   EuVatNumber,
   isEuMemberState,
 } from "@ksiega/domain/accounting/buyer";
@@ -149,6 +150,24 @@ const nipError = (digits: string): string => {
     : "NIP ma 10 cyfr.";
 };
 
+const GREECE = "GR";
+
+const euVatNumberError = (number: string): string => {
+  const prefix = /^[A-Z]{2}/u.exec(number)?.[0];
+
+  if (prefix === undefined) {
+    return "Numer VAT UE zaczyna się od dwóch liter kraju, na przykład DE123456789.";
+  }
+
+  if (prefix === GREECE) {
+    return "Grecki numer VAT UE zaczyna się od liter EL, na przykład EL123456789.";
+  }
+
+  return EU_VAT_PREFIXES.includes(prefix)
+    ? "Po literach kraju numer VAT UE ma od 2 do 12 znaków, na przykład DE123456789."
+    : `Litery ${prefix} nie oznaczają kraju Unii. Dla firmy spoza Unii wybierz „Inny numer”.`;
+};
+
 interface ResolvedIdentifier {
   readonly taxIdentifier: BuyerTaxIdentifier | undefined;
   readonly error: string | undefined;
@@ -174,9 +193,7 @@ const IDENTIFIER_READERS = {
 
     if (number === "") return refused("Podaj numer VAT UE nabywcy.");
 
-    if (!isEuVatNumber(number)) {
-      return refused("Numer VAT UE zaczyna się od dwóch liter kraju, na przykład DE123456789.");
-    }
+    if (!isEuVatNumber(number)) return refused(euVatNumberError(number));
 
     return countryOfEuVatNumber(number) === POLAND
       ? refused("Dla polskiej firmy wybierz NIP.")

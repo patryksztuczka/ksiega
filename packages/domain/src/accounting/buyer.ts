@@ -15,9 +15,53 @@ export const BuyerName = Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxL
 
 export type BuyerName = typeof BuyerName.Type;
 
-export const EuVatNumber = Schema.String.check(Schema.isPattern(/^[A-Z]{2}[0-9A-Z+*]{2,12}$/)).pipe(
-  Schema.brand("EuVatNumber"),
+export const EU_VAT_PREFIXES: ReadonlyArray<string> = [
+  "AT",
+  "BE",
+  "BG",
+  "CY",
+  "CZ",
+  "DE",
+  "DK",
+  "EE",
+  "EL",
+  "ES",
+  "FI",
+  "FR",
+  "HR",
+  "HU",
+  "IE",
+  "IT",
+  "LT",
+  "LU",
+  "LV",
+  "MT",
+  "NL",
+  "PL",
+  "PT",
+  "RO",
+  "SE",
+  "SI",
+  "SK",
+  "XI",
+];
+
+const GREEK_VAT_PREFIX = "EL";
+
+const NORTHERN_IRELAND_VAT_PREFIX = "XI";
+
+const countryOfEuVatPrefix = (prefix: string): string =>
+  prefix === GREEK_VAT_PREFIX ? "GR" : prefix;
+
+const EU_MEMBER_STATES: ReadonlySet<string> = new Set(
+  EU_VAT_PREFIXES.flatMap((prefix) =>
+    prefix === NORTHERN_IRELAND_VAT_PREFIX ? [] : [countryOfEuVatPrefix(prefix)],
+  ),
 );
+
+export const EuVatNumber = Schema.String.check(
+  Schema.isPattern(new RegExp(`^(?:${EU_VAT_PREFIXES.join("|")})[0-9A-Z+*]{2,12}$`)),
+).pipe(Schema.brand("EuVatNumber"));
 
 export type EuVatNumber = typeof EuVatNumber.Type;
 
@@ -55,42 +99,7 @@ export const BuyerListing = Schema.Struct({
 
 export type BuyerListing = typeof BuyerListing.Type;
 
-const EU_MEMBER_STATES: ReadonlySet<string> = new Set([
-  "AT",
-  "BE",
-  "BG",
-  "CY",
-  "CZ",
-  "DE",
-  "DK",
-  "EE",
-  "ES",
-  "FI",
-  "FR",
-  "GR",
-  "HR",
-  "HU",
-  "IE",
-  "IT",
-  "LT",
-  "LU",
-  "LV",
-  "MT",
-  "NL",
-  "PL",
-  "PT",
-  "RO",
-  "SE",
-  "SI",
-  "SK",
-]);
-
-const GREEK_VAT_PREFIX = "EL";
-
 export const isEuMemberState = (countryCode: string): boolean => EU_MEMBER_STATES.has(countryCode);
 
-export const countryOfEuVatNumber = (number: EuVatNumber): string => {
-  const prefix = number.slice(0, 2);
-
-  return prefix === GREEK_VAT_PREFIX ? "GR" : prefix;
-};
+export const countryOfEuVatNumber = (number: EuVatNumber): string =>
+  countryOfEuVatPrefix(number.slice(0, 2));

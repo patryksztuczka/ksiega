@@ -83,7 +83,7 @@ Fakturę wystawisz, gdy w profilu masz wyłączone **Czynny podatnik VAT**, wpis
 
 Kliknij **Wystaw fakturę**. Formularz otwiera się z kolejnym numerem, dzisiejszą datą wystawienia i sprzedaży, terminem płatności 14 dni, walutą PLN i stawką ryczałtu z profilu.
 
-- **Nabywca.** Wybierz zapisanego albo dodaj nowego. Najpierw wskaż, czym się identyfikuje: NIP, numer VAT UE, inny numer zagraniczny albo brak numeru (osoba prywatna). Dane wpisujesz ręcznie, aplikacja nie pobiera ich z rejestrów. **Zapisz na przyszłość** dodaje nabywcę do listy.
+- **Nabywca.** Wybierz zapisanego albo dodaj nowego. Najpierw wskaż, czym się identyfikuje: NIP, numer VAT UE, inny numer zagraniczny albo brak numeru (osoba prywatna). Numer VAT UE zaczyna się od liter kraju Unii (Grecja ma `EL`, Irlandia Północna `XI`). Dla firmy spoza Unii, na przykład ze Szwajcarii albo z Wielkiej Brytanii, wybierz **Inny numer**. Dane wpisujesz ręcznie, aplikacja nie pobiera ich z rejestrów. **Zapisz na przyszłość** dodaje nabywcę do listy.
 - **Za co.** Każda pozycja ma nazwę, ilość z jednostką i cenę. Ilość może mieć do trzech miejsc po przecinku, na przykład `2,5`. Wartość i sumę aplikacja liczy sama.
 - **VAT.** Aplikacja dobiera rozliczenie do nabywcy: sprzedaż zwolniona w Polsce, odwrotne obciążenie dla firmy z UE albo usługa poza UE. **Zmień** pozwala wybrać inaczej. Sprzedaż za granicę potwierdź z księgową lub księgowym.
 - **Daty i płatność.** Termin ustawiasz jako 7, 14 lub 30 dni albo konkretną datę. Rachunek pochodzi z profilu i zależy od waluty faktury.
