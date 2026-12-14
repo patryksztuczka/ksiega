@@ -8,10 +8,12 @@ import {
   TaxSummaryService,
 } from "@ksiega/core/accounting";
 import {
+  CheckInvoice,
   CreateRevenueEntry,
   ExportJpkEwp,
   FetchKsefInvoices,
   GetInvoice,
+  GetInvoiceXml,
   GetKsefConnection,
   GetTaxpayerProfile,
   GetTaxYearSummary,
@@ -34,6 +36,7 @@ import {
   SaveInvoiceDraft,
   SaveKsefConnection,
   SaveTaxpayerProfile,
+  SendInvoice,
   SuggestInvoiceNumber,
   UpdateRevenueEntry,
 } from "@ksiega/domain/accounting/accounting.contracts";
@@ -262,6 +265,30 @@ export const AccountingCapabilities = [
       const invoices = yield* InvoiceService;
 
       return { review: yield* invoices.review(user.id, id) };
+    }),
+  ),
+  implement(SendInvoice, ({ id, revision }) =>
+    Effect.gen(function* () {
+      const user = yield* CurrentUser;
+      const invoices = yield* InvoiceService;
+
+      return { invoice: yield* invoices.send(user.id, id, revision) };
+    }),
+  ),
+  implement(CheckInvoice, ({ id }) =>
+    Effect.gen(function* () {
+      const user = yield* CurrentUser;
+      const invoices = yield* InvoiceService;
+
+      return { invoice: yield* invoices.check(user.id, id) };
+    }),
+  ),
+  implement(GetInvoiceXml, ({ id }) =>
+    Effect.gen(function* () {
+      const user = yield* CurrentUser;
+      const invoices = yield* InvoiceService;
+
+      return yield* invoices.getXml(user.id, id);
     }),
   ),
 ] as const;

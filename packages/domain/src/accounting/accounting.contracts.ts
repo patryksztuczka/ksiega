@@ -4,8 +4,11 @@ import { Schema } from "effect";
 import { RpcAuthentication } from "../identity/authentication.ts";
 import {
   BuyerNotFoundError,
+  InvoiceIncompleteError,
   InvoiceNotEditableError,
   InvoiceNotFoundError,
+  InvoiceNumberTakenError,
+  InvoiceRevisionMismatchError,
   JpkDateRangeInvalidError,
   JpkExportEmptyError,
   KsefApiError,
@@ -18,7 +21,7 @@ import {
   ZusPeriodsOverlapError,
 } from "./accounting.errors.ts";
 import { Buyer, BuyerId, BuyerListing, SaveBuyerInput } from "./buyer.ts";
-import { Invoice, InvoiceDraftContent, InvoiceId, InvoiceReview } from "./invoice.ts";
+import { Invoice, InvoiceDraftContent, InvoiceId, InvoiceReview, InvoiceXml } from "./invoice.ts";
 import { JpkEwpExport, JpkEwpExportRequest } from "./jpk-ewp.ts";
 import {
   FetchKsefInvoicesInput,
@@ -333,6 +336,44 @@ export const ReviewInvoice = defineContract("reviewInvoice", {
   annotations: { readOnly: true, idempotent: true },
 });
 
+export const SendInvoice = defineContract("sendInvoice", {
+  title: "Send an invoice to KSeF",
+  description:
+    "Irreversible. Freeze the reviewed Invoice Draft into an Invoice Document, build its FA(3) XML and hand it to KSeF with the stored KSeF Connection. Pass the revision that reviewInvoice returned. Fails only when nothing was frozen or sent; afterwards the returned Invoice says how far it got: Processing when KSeF took the file, Sending with lastFailure when it is not known whether the file arrived, or a Draft with a rejection when KSeF certainly did not take it. Sending an Invoice that is already on its way or accepted moves it forward like checkInvoice and never submits it twice.",
+  input: Schema.Struct({ id: InvoiceId, revision: Schema.Int }),
+  output: Schema.Struct({ invoice: Invoice }),
+  failure: Schema.Union([
+    InvoiceNotFoundError,
+    InvoiceIncompleteError,
+    InvoiceRevisionMismatchError,
+    InvoiceNumberTakenError,
+    TaxpayerProfileRequiredError,
+    KsefNotConfiguredError,
+    NbpRateUnavailableError,
+  ]),
+  annotations: { destructive: true, openWorld: true, idempotent: true },
+});
+
+export const CheckInvoice = defineContract("checkInvoice", {
+  title: "Check an invoice's progress in KSeF",
+  description:
+    "Move an Invoice that is on its way to KSeF one step forward: resume a sending that stopped, or ask KSeF for the result. On acceptance the Invoice gets its KSeF Number and, when its Revenue Booking is Planned, one Revenue Entry is booked. On rejection it becomes a Draft again with KSeF's reason. A failed call to KSeF leaves the Invoice where it was with lastFailure set. Does nothing to a Draft or an Accepted Invoice.",
+  input: Schema.Struct({ id: InvoiceId }),
+  output: Schema.Struct({ invoice: Invoice }),
+  failure: InvoiceNotFoundError,
+  annotations: { idempotent: true },
+});
+
+export const GetInvoiceXml = defineContract("getInvoiceXml", {
+  title: "Get an invoice's FA(3) XML",
+  description:
+    "Return the exact FA(3) XML of an Invoice that has been sent, with a file name to save it under. Fails with InvoiceNotFoundError for a Draft, which has no XML yet.",
+  input: Schema.Struct({ id: InvoiceId }),
+  output: InvoiceXml,
+  failure: InvoiceNotFoundError,
+  annotations: { readOnly: true, idempotent: true },
+});
+
 export const AccountingContracts = [
   GetTaxpayerProfile,
   SaveTaxpayerProfile,
@@ -362,6 +403,9 @@ export const AccountingContracts = [
   SaveInvoiceDraft,
   RemoveInvoiceDraft,
   ReviewInvoice,
+  SendInvoice,
+  CheckInvoice,
+  GetInvoiceXml,
 ] as const;
 
 export class AccountingRpcs extends toRpcGroup(AccountingContracts).middleware(RpcAuthentication) {}
