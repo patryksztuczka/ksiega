@@ -51,6 +51,8 @@ import {
   settlementPeriodLabel,
 } from "./accounting-format.ts";
 import { AccountingPage } from "./accounting-page.tsx";
+import { PkdCodesCard } from "./pkd-codes-card.tsx";
+import { usePkdCodesFields } from "./pkd-codes-fields.ts";
 import { IconBubble } from "./stat-card.tsx";
 import { ZusPeriodsCard } from "./zus-periods-card.tsx";
 
@@ -129,6 +131,8 @@ const TaxpayerProfileForm = ({ initial }: { readonly initial: TaxpayerProfile | 
       : formatGroszeDecimal(initial.priorYearRevenueGrosze).replace(".", ","),
   );
 
+  const pkdCodeFields = usePkdCodesFields(initial);
+
   const [validationError, setValidationError] = useState<string | undefined>(undefined);
   const [savedNotice, setSavedNotice] = useState(false);
 
@@ -188,6 +192,14 @@ const TaxpayerProfileForm = ({ initial }: { readonly initial: TaxpayerProfile | 
       return;
     }
 
+    const pkdCodes = pkdCodeFields.resolve();
+
+    if (pkdCodes === undefined) {
+      setValidationError("Popraw kody PKD w sekcji „Działalność (PKD)”.");
+
+      return;
+    }
+
     const exit = await save({
       nip: Nip.make(normalizedNip),
       firstName: FirstName.make(firstName.trim().slice(0, 30)),
@@ -206,8 +218,8 @@ const TaxpayerProfileForm = ({ initial }: { readonly initial: TaxpayerProfile | 
         Option.isSome(priorRevParsed) && priorRevParsed.value >= 0
           ? NonNegativeGrosze.make(priorRevParsed.value)
           : null,
-      mainPkdCode: initial?.mainPkdCode ?? null,
-      otherPkdCodes: initial?.otherPkdCodes ?? [],
+      mainPkdCode: pkdCodes.mainPkdCode,
+      otherPkdCodes: pkdCodes.otherPkdCodes,
     });
 
     if (Exit.isSuccess(exit)) {
@@ -298,6 +310,8 @@ const TaxpayerProfileForm = ({ initial }: { readonly initial: TaxpayerProfile | 
           </Field>
         </CardContent>
       </Card>
+
+      <PkdCodesCard fields={pkdCodeFields} />
 
       <Card>
         <CardHeader className="flex items-start gap-3">
@@ -404,6 +418,7 @@ export const TaxpayerProfilePage = () => {
       {profile === undefined ? (
         <div className="grid gap-5" aria-busy="true">
           <Skeleton className="h-80 rounded-3xl bg-card" />
+          <Skeleton className="h-48 rounded-3xl bg-card" />
           <Skeleton className="h-72 rounded-3xl bg-card" />
         </div>
       ) : (
