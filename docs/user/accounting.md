@@ -77,7 +77,7 @@ Zakładka **Ryczałt i ZUS** wylicza miesięczne lub kwartalne zaliczki na rycza
 
 ## Faktury
 
-W zakładce **Faktury** przygotowujesz faktury sprzedaży. Na razie faktura kończy się na sprawdzeniu. Zobaczysz gotowy dokument, ale jeszcze go stąd nie wyślesz do KSeF.
+W zakładce **Faktury** wystawiasz faktury sprzedaży i wysyłasz je do KSeF. Lista ma dwie części, **Wersje robocze** i **Wysłane**.
 
 Fakturę wystawisz, gdy w profilu masz wyłączone **Czynny podatnik VAT**, wpisany adres działalności i rachunek w walucie faktury. Jeśli czegoś brakuje, lista faktur i formularz mówią o tym od razu.
 
@@ -89,7 +89,7 @@ Kliknij **Wystaw fakturę**. Formularz otwiera się z kolejnym numerem, dzisiejs
 - **Daty i płatność.** Termin ustawiasz jako 7, 14 lub 30 dni albo konkretną datę. Rachunek pochodzi z profilu i zależy od waluty faktury.
 - **Więcej.** Tu zmienisz walutę i stawkę ryczałtu, dopiszesz uwagi i zaznaczysz, że faktura jest już zapłacona.
 
-Numer możesz zmienić linkiem **zmień** pod tytułem. Jeśli zmienisz datę wystawienia, a numeru nie ruszałeś, aplikacja zaproponuje nowy.
+Numer zmienisz linkiem **zmień** pod tytułem, a w zapisanej wersji roboczej linkiem **Zmień numer**. Jeśli zmienisz datę wystawienia, a numeru nie ruszałeś, aplikacja zaproponuje nowy. Zapisana wersja robocza ma w tytule swój numer, na przykład „Faktura 1/12/2026”.
 
 ### Wersje robocze
 
@@ -101,9 +101,48 @@ Faktura zapisuje się sama od pierwszej zmiany, bez przycisku zapisu. Możesz za
 
 ### Sprawdzenie faktury
 
-**Sprawdź fakturę** pokazuje dokument tak, jak będzie wyglądał po wystawieniu, razem z podstawą zwolnienia z VAT, terminem i rachunkiem. Pod dokumentem przeczytasz, z jaką datą, stawką i kwotą przychód trafi do ewidencji oraz czy KSeF jest połączony. Dla faktury w walucie obcej zobaczysz też kurs NBP użyty do przeliczenia.
+**Sprawdź i wyślij** pokazuje dokument tak, jak będzie wyglądał po wystawieniu, razem z podstawą zwolnienia z VAT, terminem i rachunkiem. Pod dokumentem przeczytasz, z jaką datą, stawką i kwotą przychód trafi do ewidencji oraz czy KSeF jest połączony. Dla faktury w walucie obcej zobaczysz też kurs NBP użyty do przeliczenia.
 
 Jeśli faktura nie jest gotowa, zamiast dokumentu dostajesz listę braków. Każdy punkt przenosi do pola, które trzeba uzupełnić, albo do profilu.
+
+### Wysyłka do KSeF
+
+Pod sprawdzonym dokumentem jest lista **Co się stanie po wysłaniu** i przycisk **Wyślij do KSeF**. Wysyłki nie da się cofnąć. Faktury wysłanej do KSeF nie usuniesz ani nie zmienisz, a błąd poprawia się tylko fakturą korygującą, której aplikacja jeszcze nie wystawia. Przeczytaj dokument, zanim klikniesz.
+
+- Aplikacja pisze, na które środowisko KSeF trafi faktura. Na środowisku testowym i demo to próba. Taka faktura nie jest prawdziwa i przychód nie trafia do ewidencji.
+- Bez połączenia z KSeF zamiast przycisku wysyłki widzisz **Połącz z KSeF**. Faktura czeka wtedy jako wersja robocza.
+- Do wystawiania token KSeF potrzebuje dwóch uprawnień, „przeglądanie faktur” i „wystawianie faktur”. Uprawnień tokenu nie da się zmienić po jego utworzeniu, więc token tylko do przeglądania zastąp nowym.
+- Jeśli wysyłka się nie uda, aplikacja pisze dlaczego i co zrobić. Zajęty numer zmienisz w formularzu, a braki uzupełnisz z listy. Gdy faktura zmieniła się w innej karcie, zobaczysz jej aktualną wersję i wyślesz ją jeszcze raz.
+
+### Po wysłaniu
+
+Wysłana faktura otwiera się z trzema krokami: **Wysłana**, **KSeF sprawdza**, **Przyjęta**. Nic nie musisz robić. Strona sama pyta KSeF o wynik, najpierw co 2 sekundy, potem rzadziej. Możesz ją zamknąć, bo lista faktur sprawdza każdą fakturę w drodze, gdy ją otwierasz. **Sprawdź teraz** pyta KSeF od razu.
+
+Na liście wysłana faktura ma jeden z trzech statusów.
+
+- **W drodze do KSeF.** Aplikacja wysyła fakturę albo ponawia wysyłkę.
+- **KSeF sprawdza.** KSeF dostał fakturę i jeszcze nie odpowiedział.
+- **Przyjęta.** Faktura ma numer KSeF. Plakietka **Test** oznacza fakturę próbną.
+
+Gdy próba się nie powiedzie, zobaczysz powód słowami KSeF. Aplikacja próbuje dalej sama, dopóki masz otwartą fakturę, i przy każdym otwarciu listy faktur. Nie wystawiaj wtedy tej samej faktury drugi raz w innym programie, bo pierwsza mogła już dotrzeć do KSeF.
+
+### Gdy KSeF nie przyjmie faktury
+
+Odrzucona faktura wraca do wersji roboczych z plakietką **KSeF nie przyjął**. Po otwarciu widzisz na górze powód podany przez KSeF. Popraw fakturę i wyślij ją jeszcze raz. Jeśli powodem jest token albo jego uprawnienia, zmień token w połączeniu z KSeF. Komunikat znika po udanej wysyłce.
+
+### Przyjęta faktura
+
+Przyjęta faktura pokazuje numer KSeF, datę przyjęcia i kod QR. Pod dokumentem przeczytasz, co stało się z przychodem.
+
+- **Przychód jest w ewidencji.** Widzisz datę, stawkę i kwotę w złotych, a dla waluty obcej także kurs NBP. Link otwiera ewidencję.
+- **Przychodu nie ma w ewidencji.** Tak jest po wysyłce na środowisko testowe albo demo.
+- **Przychód trafi do ewidencji po zapłacie.** Tak jest przy kasowym PIT, gdy faktura nie miała daty zapłaty. Po zapłacie dodaj wpis ręcznie, z datą zapłaty i numerem KSeF faktury.
+
+Masz też trzy przyciski.
+
+- **Drukuj lub zapisz PDF** otwiera wydruk przeglądarki. Na kartce A4 jest sam dokument z numerem KSeF i kodem QR, który prowadzi do tej faktury w KSeF. Nabywcy bez polskiego NIP faktura nie pojawi się w KSeF, więc wyślij mu wydruk albo PDF.
+- **Pobierz XML** zapisuje dokładnie ten plik, który przyjął KSeF.
+- **Wystaw podobną** otwiera nową fakturę z tym samym nabywcą, pozycjami, walutą i rozliczeniem VAT, z dzisiejszymi datami i nowym numerem. Zapisze się przy pierwszej zmianie.
 
 ### Zapisani nabywcy
 
@@ -111,7 +150,7 @@ Listę nabywców otwierasz z faktury, przyciskiem **Wybierz nabywcę** albo **Zm
 
 ## Import faktur z KSeF 2.0
 
-W zakładce **Faktury** kliknij **Importuj z KSeF**, a potem **Połącz z KSeF**, wybierz środowisko (testowe, demo lub produkcja) i wklej token z Aplikacji Podatnika KSeF 2.0 z uprawnieniem `InvoiceRead`. Potem wybierz zakres dat i pobierz faktury. Po pobraniu faktur sprzedażowych przypisz stawki ryczałtu i zaksięguj wybrane wiersze. Nowe faktury są zaznaczone od razu, a pasek pod listą pokazuje ich liczbę i sumę. Faktury już obecne w ewidencji są pomijane automatycznie.
+W zakładce **Faktury** kliknij **Importuj z KSeF**, a potem **Połącz z KSeF**, wybierz środowisko (testowe, demo lub produkcja) i wklej token z Aplikacji Podatnika KSeF 2.0. Do importu wystarczy uprawnienie „przeglądanie faktur” (`InvoiceRead`), a do wystawiania faktur token potrzebuje też uprawnienia „wystawianie faktur”. Potem wybierz zakres dat i pobierz faktury. Po pobraniu faktur sprzedażowych przypisz stawki ryczałtu i zaksięguj wybrane wiersze. Nowe faktury są zaznaczone od razu, a pasek pod listą pokazuje ich liczbę i sumę. Faktury już obecne w ewidencji są pomijane automatycznie.
 
 Ustawienia połączenia otwiera przycisk **KSeF połączony** obok wyboru roku. Tam zmienisz zapisany token, a **Usuń token** wyłącza import do czasu zapisania nowego.
 
