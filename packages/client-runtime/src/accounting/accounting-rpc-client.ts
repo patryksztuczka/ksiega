@@ -72,6 +72,39 @@ export const AccountingRpcClientLayer = Layer.effect(
         ),
       importKsefInvoices: (input) =>
         client.importKsefInvoices(input).pipe(Effect.catchTags(catchTransport)),
+      listBuyers: client.listBuyers({}).pipe(
+        Effect.map(({ buyers }) => buyers),
+        Effect.catchTags(catchTransport),
+      ),
+      saveBuyer: (input) => client.saveBuyer(input).pipe(Effect.catchTags(catchTransport)),
+      removeBuyer: (id) => client.removeBuyer({ id }).pipe(Effect.catchTags(catchTransport)),
+      listInvoices: (year) =>
+        client.listInvoices({ year }).pipe(
+          Effect.map(({ invoices }) => invoices),
+          Effect.catchTags(catchTransport),
+        ),
+      getInvoice: (id) =>
+        client.getInvoice({ id }).pipe(
+          Effect.map(({ invoice }) => invoice),
+          Effect.catchTags(catchTransport),
+        ),
+      suggestInvoiceNumber: (issueDate) =>
+        client.suggestInvoiceNumber({ issueDate }).pipe(
+          Effect.map(({ number }) => number),
+          Effect.catchTags(catchTransport),
+        ),
+      saveInvoiceDraft: (id, content) =>
+        client.saveInvoiceDraft({ id, content }).pipe(
+          Effect.map(({ invoice }) => invoice),
+          Effect.catchTags(catchTransport),
+        ),
+      removeInvoiceDraft: (id) =>
+        client.removeInvoiceDraft({ id }).pipe(Effect.catchTags(catchTransport)),
+      reviewInvoice: (id) =>
+        client.reviewInvoice({ id }).pipe(
+          Effect.map(({ review }) => review),
+          Effect.catchTags(catchTransport),
+        ),
     });
   }),
 ).pipe(Layer.provide(RpcProtocolLayer));

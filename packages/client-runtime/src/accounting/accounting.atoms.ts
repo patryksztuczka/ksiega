@@ -1,3 +1,5 @@
+import type { BuyerId, SaveBuyerInput } from "@ksiega/domain/accounting/buyer";
+import type { InvoiceDraftContent, InvoiceId } from "@ksiega/domain/accounting/invoice";
 import type { JpkEwpExportRequest } from "@ksiega/domain/accounting/jpk-ewp";
 import type {
   FetchKsefInvoicesInput,
@@ -28,6 +30,10 @@ const zusKeys = ["zusPayments", "taxSummary"];
 const zusPeriodKeys = ["zusPeriods", "taxSummary"];
 
 const ksefKeys = ["ksefConnection"];
+
+const invoiceKeys = ["invoices"];
+
+const buyerKeys = ["buyers"];
 
 export const taxpayerProfile = clientRuntime
   .atom(AccountingClient.use((client) => client.getTaxpayerProfile))
@@ -138,4 +144,63 @@ export const importKsefInvoices = clientRuntime.fn(
   (input: ImportKsefInvoicesInput) =>
     AccountingClient.use((client) => client.importKsefInvoices(input)),
   { reactivityKeys: revenueKeys },
+);
+
+export const invoices = Atom.family((year: TaxYear) =>
+  clientRuntime
+    .atom(AccountingClient.use((client) => client.listInvoices(year)))
+    .pipe(Atom.withReactivity(invoiceKeys)),
+);
+
+export const invoice = Atom.family((id: InvoiceId) =>
+  clientRuntime
+    .atom(AccountingClient.use((client) => client.getInvoice(id)))
+    .pipe(Atom.withReactivity(invoiceKeys)),
+);
+
+export const suggestedInvoiceNumber = Atom.family((issueDate: IsoDate) =>
+  clientRuntime.atom(AccountingClient.use((client) => client.suggestInvoiceNumber(issueDate))),
+);
+
+interface SaveInvoiceDraftRequest {
+  readonly id: InvoiceId;
+  readonly content: InvoiceDraftContent;
+  readonly delayMs: number;
+}
+
+export const saveInvoiceDraft = clientRuntime
+  .fn(
+    ({ id, content, delayMs }: SaveInvoiceDraftRequest) =>
+      Effect.sleep(Duration.millis(delayMs)).pipe(
+        Effect.andThen(AccountingClient.use((client) => client.saveInvoiceDraft(id, content))),
+      ),
+    { reactivityKeys: invoiceKeys },
+  )
+  .pipe(Atom.keepAlive);
+
+export const removeInvoiceDraft = Atom.family((id: InvoiceId) =>
+  clientRuntime.fn(() => AccountingClient.use((client) => client.removeInvoiceDraft(id)), {
+    reactivityKeys: invoiceKeys,
+  }),
+);
+
+export const invoiceReview = Atom.family((id: InvoiceId) =>
+  clientRuntime
+    .atom(AccountingClient.use((client) => client.reviewInvoice(id)))
+    .pipe(Atom.withReactivity(invoiceKeys)),
+);
+
+export const buyers = clientRuntime
+  .atom(AccountingClient.use((client) => client.listBuyers))
+  .pipe(Atom.withReactivity(buyerKeys));
+
+export const saveBuyer = clientRuntime.fn(
+  (input: SaveBuyerInput) => AccountingClient.use((client) => client.saveBuyer(input)),
+  { reactivityKeys: buyerKeys },
+);
+
+export const removeBuyer = Atom.family((id: BuyerId) =>
+  clientRuntime.fn(() => AccountingClient.use((client) => client.removeBuyer(id)), {
+    reactivityKeys: [...buyerKeys, ...invoiceKeys],
+  }),
 );
