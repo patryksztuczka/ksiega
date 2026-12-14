@@ -23,6 +23,7 @@ interface ComboboxProps {
   readonly disabled?: boolean | undefined;
   readonly className?: string | undefined;
   readonly "aria-label"?: string | undefined;
+  readonly "aria-invalid"?: boolean | undefined;
 }
 
 const VISIBLE_LIMIT = 60;
@@ -42,6 +43,7 @@ export const Combobox = ({
   disabled,
   className,
   "aria-label": ariaLabel,
+  "aria-invalid": ariaInvalid,
 }: ComboboxProps) => {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -106,6 +108,7 @@ export const Combobox = ({
         data-slot="combobox"
         disabled={disabled}
         aria-label={ariaLabel}
+        aria-invalid={ariaInvalid}
         className={cn(
           controlClass,
           "flex cursor-pointer items-center justify-between gap-2 text-left data-[state=open]:border-ring data-[state=open]:ring-[3px] data-[state=open]:ring-ring/25",
