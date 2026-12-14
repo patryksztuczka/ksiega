@@ -4,6 +4,8 @@
 
 Po zalogowaniu otwórz zakładkę **Profil** i zapisz NIP, imię, nazwisko, datę urodzenia, urząd skarbowy (kod `KodUrzedu`), status VAT, okres rozliczeniowy (miesięczny lub kwartalny) oraz stopę składki wypadkowej. Rodzaj ZUS ustawiasz niżej na tej samej stronie, w karcie **Okresy ZUS**.
 
+Kody PKD z wpisu w CEIDG wpisujesz w karcie **Działalność (PKD)**. Podaj jeden kod główny i do 100 pozostałych. Kod możesz wpisać jako `62.01.Z` albo `6201Z`. Każdy z pozostałych kodów zatwierdzasz klawiszem Enter albo przecinkiem, a całą listę możesz wkleić naraz. Kody zapisują się razem z profilem, po kliknięciu **Zapisz profil podatnika**.
+
 ## Pulpit
 
 Po zalogowaniu trafiasz na **Pulpit**. Pokazuje przychód, należny ryczałt i wpłacony ZUS w wybranym roku, przychód w kolejnych miesiącach oraz aktywny próg składki zdrowotnej.

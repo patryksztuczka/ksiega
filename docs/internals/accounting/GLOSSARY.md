@@ -8,6 +8,10 @@ A sole proprietor's Polish lump-sum revenue register (ewidencja przychodów), ta
 The sole proprietor's statutory identification and tax regime settings used for lump-sum calculations and JPK_EWP(4) headers. See [Accounting](./accounting.md).
 _Avoid_: Company, account, settings
 
+**PKD Code**:
+A code of the Polish Classification of Activities (Polska Klasyfikacja Działalności) naming one kind of business activity, such as `62.01.Z`. A Taxpayer Profile carries one main PKD Code for the predominant activity and a list of other PKD Codes, as the CEIDG entry does.
+_Avoid_: Industry code, activity code, PKWiU
+
 **Revenue Entry**:
 One line in the statutory revenue register (ewidencja przychodów) recording a single PLN amount under a single Lump-sum Rate for one source document. One invoice spanning multiple rates produces multiple Revenue Entries sharing the same Document Number and KSeF Number. See [Accounting](./accounting.md).
 _Avoid_: Invoice, transaction, record, row
