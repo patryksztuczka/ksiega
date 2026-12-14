@@ -39,6 +39,7 @@ export { NbpRateProvider, type NbpRateProviderApi } from "./nbp-rate-provider.ts
 
 export {
   RevenueEntryStore,
+  type BookInvoiceRevenue,
   type InsertRevenueEntry,
   type RevenueEntryStoreApi,
 } from "./revenue-entry.store.ts";

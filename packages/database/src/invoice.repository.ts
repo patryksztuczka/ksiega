@@ -1,4 +1,5 @@
 import { InvoiceStore } from "@ksiega/core/accounting";
+import { InvoiceNumberTakenError } from "@ksiega/domain/accounting/accounting.errors";
 import { BuyerId } from "@ksiega/domain/accounting/buyer";
 import {
   Invoice,
@@ -12,8 +13,9 @@ import { KsefEnvironment } from "@ksiega/domain/accounting/ksef";
 import { IsoDate } from "@ksiega/domain/accounting/money";
 import { DocumentNumber, KsefNumber } from "@ksiega/domain/accounting/revenue-entry";
 import { UserId } from "@ksiega/domain/identity/user";
-import { Effect, Layer, Option, Schema, Struct } from "effect";
+import { Effect, Layer, Option, Predicate, Schema, Struct } from "effect";
 import { SqlClient, SqlSchema } from "effect/sql";
+import type { SqlError } from "effect/sql";
 
 const DraftColumn = InvoiceDraftContent.mapFields(Struct.omit(["buyerId"]));
 
@@ -70,6 +72,59 @@ const SaveDraftRequest = Schema.Struct({
   draft: Schema.fromJsonString(DraftColumn),
   now: Schema.DateTimeUtcFromDate,
 });
+
+const FreezeRequest = Schema.Struct({
+  ownerId: UserId,
+  id: InvoiceId,
+  revision: Schema.Int,
+  document: Schema.fromJsonString(InvoiceDocument),
+  booking: Schema.fromJsonString(InvoiceBooking),
+  xml: Schema.String,
+  ksefEnvironment: KsefEnvironment,
+  now: Schema.DateTimeUtcFromDate,
+});
+
+const ClaimSubmissionRequest = Schema.Struct({
+  ownerId: UserId,
+  id: InvoiceId,
+  now: Schema.DateTimeUtcFromDate,
+  staleBefore: Schema.DateTimeUtcFromDate,
+});
+
+const RecordSubmissionRequest = Schema.Struct({
+  ownerId: UserId,
+  id: InvoiceId,
+  sessionReference: Schema.NonEmptyString,
+  invoiceReference: Schema.NonEmptyString,
+  submittedAt: Schema.DateTimeUtcFromDate,
+});
+
+const RecordFailureRequest = Schema.Struct({
+  ownerId: UserId,
+  id: InvoiceId,
+  reason: Schema.String,
+});
+
+const AcceptRequest = Schema.Struct({
+  ownerId: UserId,
+  id: InvoiceId,
+  ksefNumber: KsefNumber,
+  acceptedAt: Schema.DateTimeUtcFromDate,
+});
+
+const RejectRequest = Schema.Struct({
+  ownerId: UserId,
+  id: InvoiceId,
+  buyerId: Schema.NullOr(BuyerId),
+  draft: Schema.fromJsonString(DraftColumn),
+  rejection: Schema.fromJsonString(InvoiceRejection),
+  rejectedAt: Schema.DateTimeUtcFromDate,
+});
+
+const SENT_NUMBER_INDEX = "invoices_ownerId_number_sent_idx";
+
+const isSentNumberTaken = ({ reason }: SqlError.SqlError): boolean =>
+  Predicate.isTagged(reason, "UniqueViolation") && reason.constraint === SENT_NUMBER_INDEX;
 
 const BuyerStatsRow = Schema.Struct({
   buyerId: BuyerId,
@@ -233,6 +288,113 @@ export const InvoiceRepositoryLayer = Layer.effect(
       `,
     });
 
+    const findXmlRow = SqlSchema.findOneOption({
+      Request: OwnedInvoiceRequest,
+      Result: Schema.Struct({ xml: Schema.String }),
+      execute: ({ ownerId, id }) => sql`
+        select "xml" from "invoices"
+        where "id" = ${id} and "ownerId" = ${ownerId} and "xml" is not null
+      `,
+    });
+
+    const freezeDraft = SqlSchema.findOneOption({
+      Request: FreezeRequest,
+      Result: InvoiceRow,
+      execute: ({ ownerId, id, revision, document, booking, xml, ksefEnvironment, now }) => sql`
+        update "invoices" set
+          "status" = 'sending',
+          "draft" = null,
+          "rejection" = null,
+          "document" = ${document}::jsonb,
+          "booking" = ${booking}::jsonb,
+          "xml" = ${xml},
+          "ksefEnvironment" = ${ksefEnvironment},
+          "frozenAt" = ${now},
+          "updatedAt" = ${now}
+        where "id" = ${id} and "ownerId" = ${ownerId}
+          and "status" = 'draft' and "revision" = ${revision}
+        returning ${columns}
+      `,
+    });
+
+    const claimSending = SqlSchema.findOneOption({
+      Request: ClaimSubmissionRequest,
+      Result: Schema.Struct({ xml: Schema.String }),
+      execute: ({ ownerId, id, now, staleBefore }) => sql`
+        update "invoices" set "submissionClaimedAt" = ${now}
+        where "id" = ${id} and "ownerId" = ${ownerId} and "status" = 'sending'
+          and ("submissionClaimedAt" is null or "submissionClaimedAt" < ${staleBefore})
+        returning "xml"
+      `,
+    });
+
+    const markSubmitted = SqlSchema.findOneOption({
+      Request: RecordSubmissionRequest,
+      Result: InvoiceRow,
+      execute: ({ ownerId, id, sessionReference, invoiceReference, submittedAt }) => sql`
+        update "invoices" set
+          "status" = 'processing',
+          "ksefSessionReference" = ${sessionReference},
+          "ksefInvoiceReference" = ${invoiceReference},
+          "submittedAt" = ${submittedAt},
+          "lastFailure" = null,
+          "updatedAt" = ${submittedAt}
+        where "id" = ${id} and "ownerId" = ${ownerId} and "status" = 'sending'
+        returning ${columns}
+      `,
+    });
+
+    const markFailed = SqlSchema.findOneOption({
+      Request: RecordFailureRequest,
+      Result: InvoiceRow,
+      execute: ({ ownerId, id, reason }) => sql`
+        update "invoices" set "lastFailure" = ${reason}
+        where "id" = ${id} and "ownerId" = ${ownerId} and "status" in ('sending', 'processing')
+        returning ${columns}
+      `,
+    });
+
+    const markAccepted = SqlSchema.findOneOption({
+      Request: AcceptRequest,
+      Result: InvoiceRow,
+      execute: ({ ownerId, id, ksefNumber, acceptedAt }) => sql`
+        update "invoices" set
+          "status" = 'accepted',
+          "ksefNumber" = ${ksefNumber},
+          "acceptedAt" = ${acceptedAt},
+          "lastFailure" = null,
+          "updatedAt" = ${acceptedAt}
+        where "id" = ${id} and "ownerId" = ${ownerId} and "status" = 'processing'
+        returning ${columns}
+      `,
+    });
+
+    const reopenDraft = SqlSchema.findOneOption({
+      Request: RejectRequest,
+      Result: InvoiceRow,
+      execute: ({ ownerId, id, buyerId, draft, rejection, rejectedAt }) => sql`
+        update "invoices" set
+          "status" = 'draft',
+          "draft" = ${draft}::jsonb,
+          "rejection" = ${rejection}::jsonb,
+          "revision" = "revision" + 1,
+          "buyerId" = (select "id" from "buyers" where "id" = ${buyerId} and "ownerId" = ${ownerId}),
+          "document" = null,
+          "booking" = null,
+          "xml" = null,
+          "ksefEnvironment" = null,
+          "frozenAt" = null,
+          "submissionClaimedAt" = null,
+          "lastFailure" = null,
+          "ksefSessionReference" = null,
+          "ksefInvoiceReference" = null,
+          "submittedAt" = null,
+          "updatedAt" = ${rejectedAt}
+        where "id" = ${id} and "ownerId" = ${ownerId} and "status" in ('sending', 'processing')
+        returning ${columns}
+      `,
+    });
+
     const find = (ownerId: UserId, id: InvoiceId) =>
       findRow({ ownerId, id }).pipe(Effect.map(Option.map(toInvoice)));
 
@@ -247,6 +409,8 @@ export const InvoiceRepositoryLayer = Layer.effect(
           Effect.orDie,
         ),
       find: (ownerId, id) => find(ownerId, id).pipe(Effect.orDie),
+      findXml: (ownerId, id) =>
+        findXmlRow({ ownerId, id }).pipe(Effect.map(Option.map((row) => row.xml)), Effect.orDie),
       latestNumber: (ownerId) =>
         findLatestNumber(ownerId).pipe(Effect.map(Option.map((row) => row.number)), Effect.orDie),
       statsByBuyer: (ownerId) =>
@@ -278,6 +442,37 @@ export const InvoiceRepositoryLayer = Layer.effect(
           Effect.map((rows) => rows.length > 0),
           Effect.orDie,
         ),
+      freeze: (record) =>
+        freezeDraft(record).pipe(
+          Effect.map(Option.map(toInvoice)),
+          Effect.catchTags({
+            SqlError: (error) =>
+              isSentNumberTaken(error)
+                ? Effect.fail(new InvoiceNumberTakenError({ number: record.document.number }))
+                : Effect.die(error),
+            SchemaError: Effect.die,
+          }),
+        ),
+      claimSubmission: (claim) =>
+        claimSending(claim).pipe(Effect.map(Option.map((row) => row.xml)), Effect.orDie),
+      recordSubmission: ({ ownerId, id, submission }) =>
+        markSubmitted({ ownerId, id, ...submission }).pipe(
+          Effect.map(Option.map(toInvoice)),
+          Effect.orDie,
+        ),
+      recordFailure: (record) =>
+        markFailed(record).pipe(Effect.map(Option.map(toInvoice)), Effect.orDie),
+      accept: (record) =>
+        markAccepted(record).pipe(Effect.map(Option.map(toInvoice)), Effect.orDie),
+      reject: ({ ownerId, id, content: { buyerId, ...draft }, rejection }) =>
+        reopenDraft({
+          ownerId,
+          id,
+          buyerId,
+          draft,
+          rejection,
+          rejectedAt: rejection.rejectedAt,
+        }).pipe(Effect.map(Option.map(toInvoice)), Effect.orDie),
     });
   }),
 );

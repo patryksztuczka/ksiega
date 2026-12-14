@@ -1,5 +1,13 @@
 import { assert, describe, layer } from "@effect/vitest";
-import { BuyerStore, InvoiceStore } from "@ksiega/core/accounting";
+import {
+  BuyerStore,
+  InvoiceStore,
+  KsefGateway,
+  KsefImportService,
+  NbpRateProvider,
+  RevenueEntryStore,
+  SecretCipher,
+} from "@ksiega/core/accounting";
 import { BankAccount, BankAccountNumber, BankName } from "@ksiega/domain/accounting/bank-account";
 import {
   BuyerId,
@@ -36,6 +44,7 @@ import {
   CounterpartyTaxId,
   DocumentNumber,
   KsefNumber,
+  RevenueEntry,
 } from "@ksiega/domain/accounting/revenue-entry";
 import { ContactEmail, Nip } from "@ksiega/domain/accounting/taxpayer-profile";
 import { TaxYear } from "@ksiega/domain/accounting/zus-payment";
@@ -59,6 +68,12 @@ const OWNERS = [
   "numbers",
   "listing",
   "checks",
+  "freeze",
+  "freeze-other",
+  "claims",
+  "transitions",
+  "moments",
+  "booking",
 ] as const;
 
 const owner = (name: (typeof OWNERS)[number]) => UserId.make(`user-${name}`);
@@ -242,6 +257,89 @@ const constraintRefusing = <A, R>(statement: Effect.Effect<A, SqlError.SqlError,
       (error) => Schema.decodeUnknownSync(ViolatedConstraint)(error.reason.cause).constraint,
     ),
   );
+
+const frozenXml = '<?xml version="1.0" encoding="UTF-8"?>\n<Faktura>12/12/2026</Faktura>\n';
+
+const freezing = (ownerId: UserId, id: InvoiceId, number: string, revision = 1) => ({
+  ownerId,
+  id,
+  revision,
+  document: documentNumbered(number, "2026-12-14"),
+  booking: plannedBooking,
+  xml: frozenXml,
+  ksefEnvironment: "prod" as const,
+  now: later,
+});
+
+const submission = {
+  sessionReference: "20261214-SO-2C3E6C8000-B675CF5D68-07",
+  invoiceReference: "20261214-EE-319D7EE000-B67F415CDC-2C",
+  submittedAt: DateTime.makeUnsafe("2026-12-14T10:05:03.000Z"),
+};
+
+const minutesAfter = (instant: DateTime.Utc, minutes: number) => DateTime.add(instant, { minutes });
+
+const twoMinutesBefore = (instant: DateTime.Utc) => DateTime.subtract(instant, { minutes: 2 });
+
+const rejectionAt = (rejectedAt: DateTime.Utc) => ({
+  code: 450,
+  reason: "KSeF odrzucił fakturę (kod 450): Błąd weryfikacji semantyki dokumentu faktury.",
+  rejectedAt,
+});
+
+const StoredInvoice = Schema.Struct({
+  status: Schema.String,
+  revision: Schema.Int,
+  hasDraft: Schema.Boolean,
+  isFrozen: Schema.Boolean,
+  isClaimed: Schema.Boolean,
+  hasReferences: Schema.Boolean,
+  ksefNumber: Schema.NullOr(Schema.String),
+  hasRejection: Schema.Boolean,
+  lastFailure: Schema.NullOr(Schema.String),
+});
+
+const storedInvoice = (id: InvoiceId) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+
+    const rows = yield* sql`
+      select
+        "status",
+        "revision",
+        "draft" is not null as "hasDraft",
+        ("document" is not null and "booking" is not null and "xml" is not null
+          and "ksefEnvironment" is not null and "frozenAt" is not null) as "isFrozen",
+        "submissionClaimedAt" is not null as "isClaimed",
+        ("ksefSessionReference" is not null and "ksefInvoiceReference" is not null
+          and "submittedAt" is not null) as "hasReferences",
+        "ksefNumber",
+        "rejection" is not null as "hasRejection",
+        "lastFailure"
+      from "invoices" where "id" = ${id}
+    `;
+
+    return yield* Schema.decodeUnknownEffect(StoredInvoice)(rows[0]);
+  }).pipe(Effect.orDie);
+
+const bookedEntry = (number: string, ksefNumber: string) => ({
+  entryDate: IsoDate.make("2026-12-15"),
+  revenueDate: IsoDate.make("2026-12-10"),
+  documentNumber: DocumentNumber.make(number),
+  ksefNumber: KsefNumber.make(ksefNumber),
+  counterpartyCountryCode: CountryCode.make("PL"),
+  counterpartyTaxId: CounterpartyTaxId.make("1132191233"),
+  amountGrosze: Grosze.make(30_000),
+  lumpSumRate: "12" as const,
+  notes: null,
+  foreignCurrency: null,
+});
+
+const KsefImportOnPostgres = KsefImportService.layer.pipe(
+  Layer.provide(Layer.mock(SecretCipher)({ isConfigured: false })),
+  Layer.provide(Layer.mock(KsefGateway)({})),
+  Layer.provide(Layer.mock(NbpRateProvider)({})),
+);
 
 const tagsOf = (invoices: ReadonlyArray<Invoice>) => invoices.map((invoice) => invoice._tag);
 
@@ -1044,6 +1142,584 @@ describe("Buyer and Invoice stores on Postgres", () => {
             "revenue_entries_invoiceId_idx",
           );
         }),
+    );
+
+    it.effect("freezes a draft at the reviewed revision, once, and keeps its exact XML", () =>
+      Effect.gen(function* () {
+        const invoices = yield* InvoiceStore;
+        const ownerId = owner("freeze");
+        const id = invoiceId(70);
+
+        yield* invoices.saveDraft({ ownerId, id, content: draft(), now });
+        yield* invoices.saveDraft({
+          ownerId,
+          id,
+          content: draft({ paidOn: IsoDate.make("2026-12-13") }),
+          now,
+        });
+
+        const before = yield* invoices.find(ownerId, id);
+        const staleRevision = yield* invoices.freeze(freezing(ownerId, id, "70/12/2026", 1));
+
+        const foreignOwner = yield* invoices.freeze(
+          freezing(owner("freeze-other"), id, "70/12/2026", 2),
+        );
+
+        assert.isTrue(Option.isNone(staleRevision));
+        assert.isTrue(Option.isNone(foreignOwner));
+        assert.deepStrictEqual(yield* invoices.find(ownerId, id), before);
+        assert.isTrue(Option.isNone(yield* invoices.findXml(ownerId, id)));
+
+        const frozen = yield* invoices.freeze(freezing(ownerId, id, "70/12/2026", 2));
+        const again = yield* invoices.freeze(freezing(ownerId, id, "70/12/2026", 2));
+
+        assert.deepStrictEqual(
+          frozen,
+          Option.some(
+            Invoice.cases.Sending.make({
+              id,
+              buyerId: null,
+              document: documentNumbered("70/12/2026", "2026-12-14"),
+              booking: plannedBooking,
+              ksefEnvironment: "prod",
+              frozenAt: later,
+              lastFailure: null,
+            }),
+          ),
+        );
+        assert.isTrue(Option.isNone(again));
+        assert.deepStrictEqual(yield* invoices.find(ownerId, id), frozen);
+        assert.deepStrictEqual(yield* invoices.findXml(ownerId, id), Option.some(frozenXml));
+        assert.isTrue(Option.isNone(yield* invoices.findXml(owner("freeze-other"), id)));
+      }),
+    );
+
+    it.effect(
+      "refuses to freeze under a number a sent invoice of the same owner holds, and only then",
+      () =>
+        Effect.gen(function* () {
+          const invoices = yield* InvoiceStore;
+          const ownerId = owner("freeze");
+          const otherOwnerId = owner("freeze-other");
+
+          yield* invoices.saveDraft({ ownerId, id: invoiceId(71), content: draft(), now });
+          yield* invoices.saveDraft({ ownerId, id: invoiceId(72), content: draft(), now });
+          yield* invoices.saveDraft({
+            ownerId: otherOwnerId,
+            id: invoiceId(73),
+            content: draft(),
+            now,
+          });
+
+          yield* invoices.freeze(freezing(ownerId, invoiceId(71), "71/12/2026"));
+
+          const taken = yield* invoices
+            .freeze(freezing(ownerId, invoiceId(72), "71/12/2026"))
+            .pipe(Effect.flip);
+
+          const untouched = yield* storedInvoice(invoiceId(72));
+
+          const otherOwners = yield* invoices.freeze(
+            freezing(otherOwnerId, invoiceId(73), "71/12/2026"),
+          );
+
+          const ownNumber = yield* invoices.freeze(freezing(ownerId, invoiceId(72), "72/12/2026"));
+
+          assert.strictEqual(taken._tag, "InvoiceNumberTakenError");
+          assert.strictEqual(taken.number, "71/12/2026");
+          assert.strictEqual(untouched.status, "draft");
+          assert.strictEqual(untouched.revision, 1);
+          assert.isFalse(untouched.isFrozen);
+          assert.isTrue(Option.isSome(otherOwners));
+          assert.isTrue(Option.isSome(ownNumber));
+        }),
+    );
+
+    it.effect("gives the submission claim to one caller until two minutes have passed", () =>
+      Effect.gen(function* () {
+        const invoices = yield* InvoiceStore;
+        const ownerId = owner("claims");
+        const id = invoiceId(74);
+
+        const claim = (at: DateTime.Utc, claimant = ownerId) =>
+          invoices.claimSubmission({
+            ownerId: claimant,
+            id,
+            now: at,
+            staleBefore: twoMinutesBefore(at),
+          });
+
+        yield* invoices.saveDraft({ ownerId, id, content: draft(), now });
+
+        const onDraft = yield* claim(later);
+
+        yield* invoices.freeze(freezing(ownerId, id, "74/12/2026"));
+
+        const foreignOwner = yield* claim(later, owner("freeze-other"));
+        const first = yield* claim(later);
+        const atOnce = yield* claim(later);
+        const afterOneMinute = yield* claim(minutesAfter(later, 1));
+        const afterTwoMinutes = yield* claim(minutesAfter(later, 2));
+        const afterThreeMinutes = yield* claim(minutesAfter(later, 3));
+        const rightAfterTheSecondClaim = yield* claim(minutesAfter(later, 4));
+
+        assert.isTrue(Option.isNone(onDraft));
+        assert.isTrue(Option.isNone(foreignOwner));
+        assert.deepStrictEqual(first, Option.some(frozenXml));
+        assert.isTrue(Option.isNone(atOnce));
+        assert.isTrue(Option.isNone(afterOneMinute));
+        assert.isTrue(Option.isNone(afterTwoMinutes));
+        assert.deepStrictEqual(afterThreeMinutes, Option.some(frozenXml));
+        assert.isTrue(Option.isNone(rightAfterTheSecondClaim));
+
+        yield* invoices.recordSubmission({ ownerId, id, submission });
+
+        assert.isTrue(Option.isNone(yield* claim(minutesAfter(later, 30))));
+
+        yield* invoices.accept({
+          ownerId,
+          id,
+          ksefNumber: KsefNumber.make("5261040828-20261214-0A1B2C-3D4E5F-74"),
+          acceptedAt: minutesAfter(later, 31),
+        });
+
+        assert.isTrue(Option.isNone(yield* claim(minutesAfter(later, 60))));
+      }),
+    );
+
+    it.effect(
+      "moves an invoice only from the status each transition expects and changes nothing otherwise",
+      () =>
+        Effect.gen(function* () {
+          const invoices = yield* InvoiceStore;
+          const ownerId = owner("transitions");
+          const ksefNumber = KsefNumber.make("5261040828-20261214-0A1B2C-3D4E5F-A1");
+          const acceptedAt = minutesAfter(later, 5);
+
+          const ids = {
+            draft: invoiceId(80),
+            sending: invoiceId(81),
+            processing: invoiceId(82),
+            accepted: invoiceId(83),
+          };
+
+          yield* Effect.forEach(Object.values(ids), (id) =>
+            invoices.saveDraft({ ownerId, id, content: draft(), now }),
+          );
+          yield* invoices.freeze(freezing(ownerId, ids.sending, "81/12/2026"));
+          yield* invoices.freeze(freezing(ownerId, ids.processing, "82/12/2026"));
+          yield* invoices.freeze(freezing(ownerId, ids.accepted, "83/12/2026"));
+          yield* invoices.recordSubmission({ ownerId, id: ids.processing, submission });
+          yield* invoices.recordSubmission({ ownerId, id: ids.accepted, submission });
+          yield* invoices.accept({ ownerId, id: ids.accepted, ksefNumber, acceptedAt });
+
+          const refused = <A>(
+            transition: (id: InvoiceId, actor: UserId) => Effect.Effect<Option.Option<A>>,
+            statuses: ReadonlyArray<keyof typeof ids>,
+          ) =>
+            Effect.forEach(statuses, (status) =>
+              Effect.gen(function* () {
+                const before = yield* storedInvoice(ids[status]);
+                const result = yield* transition(ids[status], ownerId);
+
+                assert.isTrue(Option.isNone(result), `${status} must refuse`);
+                assert.deepStrictEqual(yield* storedInvoice(ids[status]), before);
+              }),
+            );
+
+          const refusedForAnotherOwner = <A>(
+            transition: (id: InvoiceId, actor: UserId) => Effect.Effect<Option.Option<A>>,
+            status: keyof typeof ids,
+          ) =>
+            Effect.gen(function* () {
+              const before = yield* storedInvoice(ids[status]);
+              const result = yield* transition(ids[status], owner("freeze-other"));
+
+              assert.isTrue(Option.isNone(result));
+              assert.deepStrictEqual(yield* storedInvoice(ids[status]), before);
+            });
+
+          const recordSubmission = (id: InvoiceId, actor: UserId) =>
+            invoices.recordSubmission({ ownerId: actor, id, submission });
+
+          const recordFailure = (id: InvoiceId, actor: UserId) =>
+            invoices.recordFailure({ ownerId: actor, id, reason: "KSeF nie odpowiada" });
+
+          const accept = (id: InvoiceId, actor: UserId) =>
+            invoices.accept({
+              ownerId: actor,
+              id,
+              ksefNumber: KsefNumber.make("5261040828-20261214-0A1B2C-3D4E5F-B2"),
+              acceptedAt,
+            });
+
+          const reject = (id: InvoiceId, actor: UserId) =>
+            invoices.reject({
+              ownerId: actor,
+              id,
+              content: draft(),
+              rejection: rejectionAt(acceptedAt),
+            });
+
+          const freeze = (id: InvoiceId, actor: UserId) =>
+            invoices.freeze(freezing(actor, id, "89/12/2026")).pipe(Effect.orDie);
+
+          yield* refused(freeze, ["sending", "processing", "accepted"]);
+          yield* refused(recordSubmission, ["draft", "processing", "accepted"]);
+          yield* refused(recordFailure, ["draft", "accepted"]);
+          yield* refused(accept, ["draft", "sending", "accepted"]);
+          yield* refused(reject, ["draft", "accepted"]);
+
+          yield* refusedForAnotherOwner(recordSubmission, "sending");
+          yield* refusedForAnotherOwner(recordFailure, "sending");
+          yield* refusedForAnotherOwner(accept, "processing");
+          yield* refusedForAnotherOwner(reject, "processing");
+
+          assert.deepStrictEqual(
+            tagsOf([
+              Option.getOrThrow(yield* invoices.find(ownerId, ids.draft)),
+              Option.getOrThrow(yield* invoices.find(ownerId, ids.sending)),
+              Option.getOrThrow(yield* invoices.find(ownerId, ids.processing)),
+              Option.getOrThrow(yield* invoices.find(ownerId, ids.accepted)),
+            ]),
+            ["Draft", "Sending", "Processing", "Accepted"],
+          );
+          assert.deepStrictEqual(
+            yield* invoices.find(ownerId, ids.accepted),
+            Option.some(
+              Invoice.cases.Accepted.make({
+                id: ids.accepted,
+                buyerId: null,
+                document: documentNumbered("83/12/2026", "2026-12-14"),
+                booking: plannedBooking,
+                ksefEnvironment: "prod",
+                frozenAt: later,
+                ksefNumber,
+                acceptedAt,
+              }),
+            ),
+          );
+        }),
+    );
+
+    it.effect("keeps the row as the send flow describes it at every moment", () =>
+      Effect.gen(function* () {
+        const buyers = yield* BuyerStore;
+        const invoices = yield* InvoiceStore;
+        const ownerId = owner("moments");
+        const id = invoiceId(84);
+        const rejectedAt = minutesAfter(later, 6);
+
+        yield* buyers.upsert({ ownerId, updatedAt: now, buyer: acme(buyerId(84)) });
+        yield* invoices.saveDraft({
+          ownerId,
+          id,
+          content: draft({ buyerId: buyerId(84) }),
+          now,
+        });
+
+        const edited = yield* storedInvoice(id);
+
+        yield* invoices.freeze(freezing(ownerId, id, "84/12/2026"));
+
+        const frozen = yield* storedInvoice(id);
+
+        yield* invoices.claimSubmission({
+          ownerId,
+          id,
+          now: later,
+          staleBefore: twoMinutesBefore(later),
+        });
+
+        const calling = yield* storedInvoice(id);
+
+        const failed = yield* invoices.recordFailure({
+          ownerId,
+          id,
+          reason: "Nie wiadomo, czy faktura dotarła do KSeF.",
+        });
+
+        const afterFailure = yield* storedInvoice(id);
+        const taken = yield* invoices.recordSubmission({ ownerId, id, submission });
+        const processing = yield* storedInvoice(id);
+
+        const checkFailed = yield* invoices.recordFailure({
+          ownerId,
+          id,
+          reason: "KSeF nie odpowiada",
+        });
+
+        const reopened = yield* invoices.reject({
+          ownerId,
+          id,
+          content: draft({ buyerId: buyerId(84), number: DocumentNumber.make("84/12/2026") }),
+          rejection: rejectionAt(rejectedAt),
+        });
+
+        const rejected = yield* storedInvoice(id);
+
+        const sending = {
+          status: "sending",
+          revision: 1,
+          hasDraft: false,
+          isFrozen: true,
+          hasReferences: false,
+          ksefNumber: null,
+          hasRejection: false,
+        };
+
+        assert.deepStrictEqual(edited, {
+          status: "draft",
+          revision: 1,
+          hasDraft: true,
+          isFrozen: false,
+          isClaimed: false,
+          hasReferences: false,
+          ksefNumber: null,
+          hasRejection: false,
+          lastFailure: null,
+        });
+        assert.deepStrictEqual(frozen, { ...sending, isClaimed: false, lastFailure: null });
+        assert.deepStrictEqual(calling, { ...sending, isClaimed: true, lastFailure: null });
+        assert.deepStrictEqual(afterFailure, {
+          ...sending,
+          isClaimed: true,
+          lastFailure: "Nie wiadomo, czy faktura dotarła do KSeF.",
+        });
+        assert.strictEqual(
+          Option.getOrThrow(Option.filter(failed, Invoice.guards.Sending)).lastFailure,
+          "Nie wiadomo, czy faktura dotarła do KSeF.",
+        );
+        assert.deepStrictEqual(
+          taken,
+          Option.some(
+            Invoice.cases.Processing.make({
+              id,
+              buyerId: buyerId(84),
+              document: documentNumbered("84/12/2026", "2026-12-14"),
+              booking: plannedBooking,
+              ksefEnvironment: "prod",
+              frozenAt: later,
+              lastFailure: null,
+              submission,
+            }),
+          ),
+        );
+        assert.deepStrictEqual(processing, {
+          ...sending,
+          status: "processing",
+          isClaimed: true,
+          hasReferences: true,
+          lastFailure: null,
+        });
+        assert.strictEqual(
+          Option.getOrThrow(Option.filter(checkFailed, Invoice.guards.Processing)).lastFailure,
+          "KSeF nie odpowiada",
+        );
+        assert.deepStrictEqual(
+          reopened,
+          Option.some(
+            Invoice.cases.Draft.make({
+              id,
+              revision: 2,
+              content: draft({
+                buyerId: buyerId(84),
+                number: DocumentNumber.make("84/12/2026"),
+              }),
+              rejection: rejectionAt(rejectedAt),
+              updatedAt: rejectedAt,
+            }),
+          ),
+        );
+        assert.deepStrictEqual(rejected, {
+          status: "draft",
+          revision: 2,
+          hasDraft: true,
+          isFrozen: false,
+          isClaimed: false,
+          hasReferences: false,
+          ksefNumber: null,
+          hasRejection: true,
+          lastFailure: null,
+        });
+        assert.isTrue(Option.isNone(yield* invoices.findXml(ownerId, id)));
+      }),
+    );
+
+    it.effect(
+      "frees the number of a rejected invoice and clears the rejection on the next send",
+      () =>
+        Effect.gen(function* () {
+          const invoices = yield* InvoiceStore;
+          const ownerId = owner("moments");
+
+          yield* invoices.saveDraft({ ownerId, id: invoiceId(85), content: draft(), now });
+          yield* invoices.saveDraft({ ownerId, id: invoiceId(86), content: draft(), now });
+          yield* invoices.freeze(freezing(ownerId, invoiceId(85), "85/12/2026"));
+
+          const whileSent = yield* invoices
+            .freeze(freezing(ownerId, invoiceId(86), "85/12/2026"))
+            .pipe(Effect.flip);
+
+          yield* invoices.reject({
+            ownerId,
+            id: invoiceId(85),
+            content: draft({ number: DocumentNumber.make("85/12/2026") }),
+            rejection: rejectionAt(later),
+          });
+
+          const afterRejection = yield* invoices.freeze(
+            freezing(ownerId, invoiceId(86), "85/12/2026"),
+          );
+
+          const resent = yield* invoices.freeze(
+            freezing(ownerId, invoiceId(85), "85/12/2026-A", 2),
+          );
+
+          const resentRow = yield* storedInvoice(invoiceId(85));
+
+          assert.strictEqual(whileSent._tag, "InvoiceNumberTakenError");
+          assert.isTrue(Option.isSome(afterRejection));
+          assert.isTrue(Option.isSome(resent));
+          assert.isFalse(resentRow.hasRejection);
+          assert.isFalse(resentRow.isClaimed);
+        }),
+    );
+
+    it.effect("books an accepted invoice once, however often it is asked", () =>
+      Effect.gen(function* () {
+        const entries = yield* RevenueEntryStore;
+        const ownerId = owner("booking");
+        const ksefNumber = "5261040828-20261214-0A1B2C-3D4E5F-90";
+
+        yield* insertSent({
+          id: invoiceId(90),
+          ownerId,
+          status: "accepted",
+          number: "90/12/2026",
+          issueDate: "2026-12-14",
+          ksefNumber,
+        });
+
+        const book = entries.bookInvoiceOnce({
+          ownerId,
+          invoiceId: invoiceId(90),
+          entry: bookedEntry("90/12/2026", ksefNumber),
+          createdAt: later,
+        });
+
+        yield* book;
+        yield* book;
+        yield* Effect.all([book, book, book], { concurrency: 3 });
+
+        const booked = yield* entries.listByOwnerAndYear(ownerId, TaxYear.make(2026));
+
+        assert.strictEqual(booked.length, 1);
+        assert.deepStrictEqual(
+          booked[0],
+          new RevenueEntry({
+            ...bookedEntry("90/12/2026", ksefNumber),
+            id: Option.getOrThrow(Option.fromNullishOr(booked[0])).id,
+            createdAt: later,
+          }),
+        );
+      }),
+    );
+
+    it.effect("books nothing when the register already holds the invoice's KSeF Number", () =>
+      Effect.gen(function* () {
+        const entries = yield* RevenueEntryStore;
+        const ownerId = owner("booking");
+        const ksefNumber = "5261040828-20261214-0A1B2C-3D4E5F-91";
+
+        yield* insertSent({
+          id: invoiceId(91),
+          ownerId,
+          status: "accepted",
+          number: "91/12/2026",
+          issueDate: "2026-12-14",
+          ksefNumber,
+        });
+
+        const imported = yield* entries.insert({
+          ownerId,
+          entry: { ...bookedEntry("91/12/2026", ksefNumber), amountGrosze: Grosze.make(12_345) },
+          createdAt: now,
+        });
+
+        yield* entries.bookInvoiceOnce({
+          ownerId,
+          invoiceId: invoiceId(91),
+          entry: bookedEntry("91/12/2026", ksefNumber),
+          createdAt: later,
+        });
+
+        const withThatNumber = (yield* entries.listByOwnerAndYear(
+          ownerId,
+          TaxYear.make(2026),
+        )).filter((entry) => entry.ksefNumber === ksefNumber);
+
+        assert.deepStrictEqual(withThatNumber, [imported]);
+      }),
+    );
+
+    it.effect("makes the KSeF import skip an invoice the app sent and booked", () =>
+      Effect.gen(function* () {
+        const entries = yield* RevenueEntryStore;
+        const ownerId = owner("booking");
+        const ksefNumber = KsefNumber.make("5261040828-20261214-0A1B2C-3D4E5F-92");
+        const neverSent = KsefNumber.make("5261040828-20261214-0A1B2C-3D4E5F-93");
+
+        yield* insertSent({
+          id: invoiceId(92),
+          ownerId,
+          status: "accepted",
+          number: "92/12/2026",
+          issueDate: "2026-12-14",
+          ksefNumber,
+        });
+        yield* entries.bookInvoiceOnce({
+          ownerId,
+          invoiceId: invoiceId(92),
+          entry: bookedEntry("92/12/2026", ksefNumber),
+          createdAt: later,
+        });
+
+        const importItem = (number: KsefNumber, documentNumber: string) => ({
+          ksefNumber: number,
+          documentNumber: DocumentNumber.make(documentNumber),
+          entryDate: IsoDate.make("2026-12-20"),
+          revenueDate: IsoDate.make("2026-12-10"),
+          counterpartyCountryCode: CountryCode.make("PL"),
+          counterpartyTaxId: CounterpartyTaxId.make("1132191233"),
+          foreignCurrency: null,
+          allocations: [
+            { lumpSumRate: "12" as const, amountGrosze: Grosze.make(30_000), notes: null },
+          ],
+        });
+
+        const known = yield* entries.listExistingKsefNumbers(ownerId, [ksefNumber, neverSent]);
+
+        const result = yield* KsefImportService.use((ksefImport) =>
+          ksefImport.importInvoices(ownerId, {
+            items: [importItem(ksefNumber, "92/12/2026"), importItem(neverSent, "93/12/2026")],
+          }),
+        ).pipe(Effect.provide(KsefImportOnPostgres));
+
+        const forSentInvoice = (yield* entries.listByOwnerAndYear(
+          ownerId,
+          TaxYear.make(2026),
+        )).filter((entry) => entry.ksefNumber === ksefNumber);
+
+        assert.deepStrictEqual([...known], [ksefNumber]);
+        assert.deepStrictEqual(result.skippedKsefNumbers, [ksefNumber]);
+        assert.deepStrictEqual(
+          result.created.map((entry) => entry.ksefNumber),
+          [neverSent],
+        );
+        assert.strictEqual(forSentInvoice.length, 1);
+        assert.strictEqual(forSentInvoice[0]?.entryDate, "2026-12-15");
+      }),
     );
   });
 });

@@ -1,5 +1,6 @@
 import { RevenueEntryStore } from "@ksiega/core/accounting";
-import type { InsertRevenueEntry } from "@ksiega/core/accounting";
+import type { BookInvoiceRevenue, InsertRevenueEntry } from "@ksiega/core/accounting";
+import { InvoiceId } from "@ksiega/domain/accounting/invoice";
 import {
   CurrencyCode,
   ExchangeRateScaled,
@@ -60,6 +61,12 @@ const InsertRevenueRow = Schema.Struct({
   exchangeRateTable: Schema.NullOr(Schema.String),
   exchangeRateDate: Schema.NullOr(IsoDate),
   createdAt: Schema.DateTimeUtcFromDate,
+});
+
+const BookInvoiceRow = Schema.Struct({
+  ...InsertRevenueRow.fields,
+  invoiceId: InvoiceId,
+  ksefNumber: KsefNumber,
 });
 
 const DateRangeRequest = Schema.Struct({
@@ -154,6 +161,17 @@ const toInsertRow = ({
   exchangeRateTable: entry.foreignCurrency?.exchangeRateTable ?? null,
   exchangeRateDate: entry.foreignCurrency?.exchangeRateDate ?? null,
   createdAt,
+});
+
+const toBookInvoiceRow = ({
+  ownerId,
+  invoiceId,
+  entry,
+  createdAt,
+}: BookInvoiceRevenue): typeof BookInvoiceRow.Type => ({
+  ...toInsertRow({ ownerId, entry, createdAt }),
+  invoiceId,
+  ksefNumber: entry.ksefNumber,
 });
 
 interface MutablePatchColumns {
@@ -254,6 +272,33 @@ export const RevenueEntryRepositoryLayer = Layer.effect(
       `,
     });
 
+    const bookInvoiceRow = SqlSchema.findAll({
+      Request: BookInvoiceRow,
+      Result: Schema.Struct({ id: RevenueEntryId }),
+      execute: (row) => sql`
+        insert into "revenue_entries" (
+          "ownerId", "invoiceId", "entryDate", "revenueDate", "documentNumber", "ksefNumber",
+          "counterpartyCountryCode", "counterpartyTaxId", "amountGrosze", "lumpSumRate", "notes",
+          "originalCurrency", "originalAmountMinor", "exchangeRateScaled", "exchangeRateTable",
+          "exchangeRateDate", "createdAt"
+        )
+        select
+          ${row.ownerId}::text, ${row.invoiceId}::uuid, ${row.entryDate}::text,
+          ${row.revenueDate}::text, ${row.documentNumber}::text, ${row.ksefNumber}::text,
+          ${row.counterpartyCountryCode}::text, ${row.counterpartyTaxId}::text,
+          ${row.amountGrosze}::bigint, ${row.lumpSumRate}::text, ${row.notes}::text,
+          ${row.originalCurrency}::text, ${row.originalAmountMinor}::bigint,
+          ${row.exchangeRateScaled}::integer, ${row.exchangeRateTable}::text,
+          ${row.exchangeRateDate}::text, ${row.createdAt}::timestamptz
+        where not exists (
+          select 1 from "revenue_entries"
+          where "ownerId" = ${row.ownerId} and "ksefNumber" = ${row.ksefNumber}
+        )
+        on conflict ("invoiceId") where "invoiceId" is not null do nothing
+        returning "id"
+      `,
+    });
+
     const insertManyRows = SqlSchema.findAll({
       Request: Schema.Array(InsertRevenueRow),
       Result: RevenueEntryRow,
@@ -324,6 +369,8 @@ export const RevenueEntryRepositoryLayer = Layer.effect(
             ),
       insert: (record) =>
         insertRow(toInsertRow(record)).pipe(Effect.map(toRevenueEntry), Effect.orDie),
+      bookInvoiceOnce: (record) =>
+        bookInvoiceRow(toBookInvoiceRow(record)).pipe(Effect.asVoid, Effect.orDie),
       insertMany: (records) =>
         records.length === 0
           ? Effect.succeed([])
