@@ -1,4 +1,4 @@
-import { Schema } from "effect";
+import { Option, Schema } from "effect";
 
 import { IsoDate, LumpSumRate, NonNegativeGrosze } from "./money.ts";
 import { TaxOfficeCode } from "./tax-offices.ts";
@@ -66,6 +66,24 @@ export const AccidentRateBps = Schema.Int.check(
 ).pipe(Schema.brand("AccidentRateBps"));
 
 export type AccidentRateBps = typeof AccidentRateBps.Type;
+
+export const PkdCode = Schema.String.check(Schema.isPattern(/^\d{2}\.\d{2}\.[A-Z]$/)).pipe(
+  Schema.brand("PkdCode"),
+);
+
+export type PkdCode = typeof PkdCode.Type;
+
+export const parsePkdCode = (raw: string): Option.Option<PkdCode> => {
+  const match = /^(?<division>\d{2})\.?(?<groupAndClass>\d{2})\.?(?<subclass>[A-Z])$/u.exec(
+    raw.trim().toUpperCase(),
+  );
+
+  if (match?.groups === undefined) return Option.none();
+
+  const { division, groupAndClass, subclass } = match.groups;
+
+  return Option.some(PkdCode.make(`${division ?? ""}.${groupAndClass ?? ""}.${subclass ?? ""}`));
+};
 
 export const TaxpayerProfileFields = {
   nip: Nip,
