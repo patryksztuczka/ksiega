@@ -8,6 +8,7 @@ import { EntryNotes } from "@ksiega/domain/accounting/revenue-entry";
 import { CalendarMonth } from "@ksiega/domain/accounting/zus-payment";
 import type { NewZusPayment, TaxYear } from "@ksiega/domain/accounting/zus-payment";
 import { Button } from "@ksiega/ui/components/button";
+import { DatePicker } from "@ksiega/ui/components/date-picker";
 import { Field } from "@ksiega/ui/components/field";
 import { Input } from "@ksiega/ui/components/input";
 import { Select } from "@ksiega/ui/components/select";
@@ -17,7 +18,7 @@ import { useState } from "react";
 import type { FormEvent } from "react";
 
 import { Notice } from "../../../shared/feedback/notice.tsx";
-import { monthNamePl, todayIsoDate } from "../components/accounting-format.ts";
+import { MONTH_OPTIONS, todayIsoDate } from "../components/accounting-format.ts";
 
 export interface ZusPrefill {
   readonly month: number;
@@ -116,26 +117,20 @@ export const RecordZusPaymentForm = ({
       <SheetBody className="grid content-start gap-4">
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Data zapłaty (przelewu)" htmlFor="zus-pay-date">
-            <Input
+            <DatePicker
               id="zus-pay-date"
-              type="date"
               value={paymentDate}
-              onChange={(event) => setPaymentDate(event.target.value)}
+              onValueChange={setPaymentDate}
               required
             />
           </Field>
           <Field label={`Za miesiąc (${String(year)})`} htmlFor="zus-month">
             <Select
               id="zus-month"
-              value={contributionMonth}
-              onChange={(event) => setContributionMonth(Number(event.target.value))}
-            >
-              {Array.from({ length: 12 }, (_, index) => index + 1).map((month) => (
-                <option key={month} value={month}>
-                  {monthNamePl(month)}
-                </option>
-              ))}
-            </Select>
+              value={String(contributionMonth)}
+              onValueChange={(value) => setContributionMonth(Number(value))}
+              options={MONTH_OPTIONS}
+            />
           </Field>
         </div>
         <div className="grid gap-4 sm:grid-cols-3">

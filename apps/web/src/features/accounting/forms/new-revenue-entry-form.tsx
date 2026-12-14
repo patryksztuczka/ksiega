@@ -6,7 +6,6 @@ import {
   formatGroszeDecimal,
   Grosze,
   IsoDate,
-  LUMP_SUM_RATES,
   parseDecimalToGrosze,
   parseDecimalToRateScaled,
 } from "@ksiega/domain/accounting/money";
@@ -23,6 +22,7 @@ import {
 import type { NewRevenueEntry } from "@ksiega/domain/accounting/revenue-entry";
 import { Button } from "@ksiega/ui/components/button";
 import { Checkbox } from "@ksiega/ui/components/checkbox";
+import { DatePicker } from "@ksiega/ui/components/date-picker";
 import { Field } from "@ksiega/ui/components/field";
 import { Input } from "@ksiega/ui/components/input";
 import { Select } from "@ksiega/ui/components/select";
@@ -34,12 +34,18 @@ import type { FormEvent, ReactNode } from "react";
 import { Notice } from "../../../shared/feedback/notice.tsx";
 import {
   describeAccountingError,
-  formatLumpSumRate,
+  LUMP_SUM_RATE_OPTIONS,
   formatRateScaled,
   todayIsoDate,
 } from "../components/accounting-format.ts";
 
-const CURRENCIES = ["PLN", "EUR", "USD", "GBP", "CHF"] as const;
+const CURRENCY_OPTIONS = [
+  { value: "PLN", label: "PLN", hint: "złoty polski" },
+  { value: "EUR", label: "EUR", hint: "euro" },
+  { value: "USD", label: "USD", hint: "dolar amerykański" },
+  { value: "GBP", label: "GBP", hint: "funt szterling" },
+  { value: "CHF", label: "CHF", hint: "frank szwajcarski" },
+];
 
 interface NewRevenueEntryFormProps {
   readonly defaultRate: LumpSumRate;
@@ -254,22 +260,15 @@ export const NewRevenueEntryForm = ({
       <SheetBody className="grid content-start gap-7">
         <FormSection title="Dokument">
           <Field label="Data wpisu (K_2)" htmlFor="rev-entry-date">
-            <Input
+            <DatePicker
               id="rev-entry-date"
-              type="date"
               value={entryDate}
-              onChange={(event) => setEntryDate(event.target.value)}
+              onValueChange={setEntryDate}
               required
             />
           </Field>
           <Field label="Data przychodu (K_3)" htmlFor="rev-date">
-            <Input
-              id="rev-date"
-              type="date"
-              value={revenueDate}
-              onChange={(event) => setRevenueDate(event.target.value)}
-              required
-            />
+            <DatePicker id="rev-date" value={revenueDate} onValueChange={setRevenueDate} required />
           </Field>
           <Field label="Numer dowodu / faktury (K_4)" htmlFor="rev-doc" className="sm:col-span-2">
             <Input
@@ -296,14 +295,9 @@ export const NewRevenueEntryForm = ({
             <Select
               id="rev-currency"
               value={currency}
-              onChange={(event) => setCurrency(event.target.value)}
-            >
-              {CURRENCIES.map((code) => (
-                <option key={code} value={code}>
-                  {code}
-                </option>
-              ))}
-            </Select>
+              onValueChange={setCurrency}
+              options={CURRENCY_OPTIONS}
+            />
           </Field>
 
           {isForeign ? (
@@ -375,18 +369,9 @@ export const NewRevenueEntryForm = ({
             <Select
               id="rev-rate-select"
               value={lumpSumRate}
-              onChange={(event) => {
-                const found = LUMP_SUM_RATES.find((rate) => rate === event.target.value);
-
-                if (found !== undefined) setLumpSumRate(found);
-              }}
-            >
-              {LUMP_SUM_RATES.map((rate) => (
-                <option key={rate} value={rate}>
-                  {formatLumpSumRate(rate)}
-                </option>
-              ))}
-            </Select>
+              onValueChange={setLumpSumRate}
+              options={LUMP_SUM_RATE_OPTIONS}
+            />
           </Field>
         </FormSection>
 

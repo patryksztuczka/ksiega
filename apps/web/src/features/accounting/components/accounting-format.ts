@@ -15,6 +15,7 @@ import {
   formatExchangeRateScaled,
   formatGroszeDecimal,
   IsoDate,
+  LUMP_SUM_RATES,
 } from "@ksiega/domain/accounting/money";
 import type { LumpSumRate } from "@ksiega/domain/accounting/money";
 import type { ExpectedZusMonth, HealthBracket } from "@ksiega/domain/accounting/tax-summary";
@@ -118,6 +119,11 @@ export const formatRateScaled = (scaled: number): string =>
 
 export const formatLumpSumRate = (rate: LumpSumRate): string => `${rate.replace(".", ",")}%`;
 
+export const LUMP_SUM_RATE_OPTIONS = LUMP_SUM_RATES.map((rate) => ({
+  value: rate,
+  label: formatLumpSumRate(rate),
+}));
+
 export const zusRegimeLabel = (regime: ZusRegime): string =>
   Match.value(regime).pipe(
     Match.when("ulga_na_start", () => "Ulga na start"),
@@ -188,6 +194,11 @@ export const MONTH_SHORT_PL: ReadonlyArray<string> = [
 
 export const monthNamePl = (month: number): string =>
   MONTH_NAMES_PL[month - 1] ?? `Miesiąc ${String(month)}`;
+
+export const MONTH_OPTIONS = MONTH_NAMES_PL.map((name, index) => ({
+  value: String(index + 1),
+  label: name,
+}));
 
 export const describeAccountingError = (error: AnyAccountingError): string | undefined =>
   Match.value(error).pipe(

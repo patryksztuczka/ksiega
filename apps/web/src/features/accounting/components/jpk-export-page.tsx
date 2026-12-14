@@ -10,8 +10,8 @@ import {
   CardHeader,
   CardTitle,
 } from "@ksiega/ui/components/card";
+import { DatePicker } from "@ksiega/ui/components/date-picker";
 import { Field } from "@ksiega/ui/components/field";
-import { Input } from "@ksiega/ui/components/input";
 import { Select } from "@ksiega/ui/components/select";
 import { Exit } from "effect";
 import { CalendarRangeIcon, DownloadIcon, FileCheckIcon, FileCode2Icon } from "lucide-react";
@@ -25,10 +25,14 @@ import { AccountingPage } from "./accounting-page.tsx";
 import { LabelledFigure } from "./labelled-figure.tsx";
 import { IconBubble } from "./stat-card.tsx";
 
-const PURPOSES: ReadonlyArray<{ readonly value: JpkPurpose; readonly label: string }> = [
-  { value: "1", label: "1 — Złożenie JPK_EWP po raz pierwszy" },
-  { value: "2", label: "2 — Korekta JPK_EWP" },
-  { value: "0", label: "0 — Złożenie na żądanie urzędu skarbowego" },
+const PURPOSES: ReadonlyArray<{
+  readonly value: JpkPurpose;
+  readonly label: string;
+  readonly hint: string;
+}> = [
+  { value: "1", label: "Pierwsze złożenie", hint: "CelZlozenia 1" },
+  { value: "2", label: "Korekta", hint: "CelZlozenia 2" },
+  { value: "0", label: "Na żądanie urzędu skarbowego", hint: "CelZlozenia 0" },
 ];
 
 const RANGES = [
@@ -126,40 +130,19 @@ export const JpkExportPage = () => {
             onSubmit={handleGenerate}
             className="grid gap-4 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_1.6fr_auto] lg:items-end"
           >
-            <Field label="DataOd" htmlFor="jpk-from">
-              <Input
-                id="jpk-from"
-                type="date"
-                value={dateFrom}
-                onChange={(event) => setDateFrom(event.target.value)}
-                required
-              />
+            <Field label="Od (DataOd)" htmlFor="jpk-from">
+              <DatePicker id="jpk-from" value={dateFrom} onValueChange={setDateFrom} required />
             </Field>
-            <Field label="DataDo" htmlFor="jpk-to">
-              <Input
-                id="jpk-to"
-                type="date"
-                value={dateTo}
-                onChange={(event) => setDateTo(event.target.value)}
-                required
-              />
+            <Field label="Do (DataDo)" htmlFor="jpk-to">
+              <DatePicker id="jpk-to" value={dateTo} onValueChange={setDateTo} required />
             </Field>
-            <Field label="CelZlozenia" htmlFor="jpk-purpose">
+            <Field label="Cel złożenia" htmlFor="jpk-purpose">
               <Select
                 id="jpk-purpose"
                 value={purpose}
-                onChange={(event) => {
-                  const found = PURPOSES.find((item) => item.value === event.target.value);
-
-                  if (found !== undefined) setPurpose(found.value);
-                }}
-              >
-                {PURPOSES.map((item) => (
-                  <option key={item.value} value={item.value}>
-                    {item.label}
-                  </option>
-                ))}
-              </Select>
+                onValueChange={setPurpose}
+                options={PURPOSES}
+              />
             </Field>
             <Button type="submit" disabled={exportState.waiting}>
               <FileCode2Icon aria-hidden="true" />

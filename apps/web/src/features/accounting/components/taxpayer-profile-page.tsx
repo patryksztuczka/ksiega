@@ -3,7 +3,6 @@ import { saveTaxpayerProfile, taxpayerProfile } from "@ksiega/client-runtime/acc
 import {
   formatGroszeDecimal,
   IsoDate,
-  LUMP_SUM_RATES,
   NonNegativeGrosze,
   parseDecimalToGrosze,
 } from "@ksiega/domain/accounting/money";
@@ -32,6 +31,8 @@ import {
   CardTitle,
 } from "@ksiega/ui/components/card";
 import { Checkbox } from "@ksiega/ui/components/checkbox";
+import { Combobox } from "@ksiega/ui/components/combobox";
+import { DatePicker } from "@ksiega/ui/components/date-picker";
 import { Field } from "@ksiega/ui/components/field";
 import { Input } from "@ksiega/ui/components/input";
 import { Select } from "@ksiega/ui/components/select";
@@ -45,7 +46,7 @@ import type { FormEvent, ReactNode } from "react";
 import { Notice } from "../../../shared/feedback/notice.tsx";
 import {
   accountingFailureMessage,
-  formatLumpSumRate,
+  LUMP_SUM_RATE_OPTIONS,
   healthCalcMethodLabel,
   settlementPeriodLabel,
 } from "./accounting-format.ts";
@@ -55,7 +56,23 @@ import { ZusPeriodsCard } from "./zus-periods-card.tsx";
 
 const SETTLEMENT_PERIODS: ReadonlyArray<SettlementPeriod> = ["monthly", "quarterly"];
 
+const SETTLEMENT_PERIOD_OPTIONS = SETTLEMENT_PERIODS.map((period) => ({
+  value: period,
+  label: settlementPeriodLabel(period),
+}));
+
+const TAX_OFFICE_OPTIONS = TAX_OFFICES.map((office) => ({
+  value: office.code,
+  label: office.name,
+  hint: office.code,
+}));
+
 const HEALTH_METHODS: ReadonlyArray<HealthCalcMethod> = ["progressive", "simplified"];
+
+const HEALTH_METHOD_OPTIONS = HEALTH_METHODS.map((method) => ({
+  value: method,
+  label: healthCalcMethodLabel(method),
+}));
 
 const OptionRow = ({
   title,
@@ -86,7 +103,6 @@ const TaxpayerProfileForm = ({ initial }: { readonly initial: TaxpayerProfile | 
   const [firstName, setFirstName] = useState<string>(initial?.firstName ?? "");
   const [lastName, setLastName] = useState<string>(initial?.lastName ?? "");
   const [birthDate, setBirthDate] = useState<string>(initial?.birthDate ?? "");
-  const [officeFilter, setOfficeFilter] = useState("");
   const [taxOfficeCode, setTaxOfficeCode] = useState<string>(initial?.taxOfficeCode ?? "1435");
   const [email, setEmail] = useState<string>(initial?.email ?? "");
   const [phone, setPhone] = useState<string>(initial?.phone ?? "");
@@ -117,15 +133,6 @@ const TaxpayerProfileForm = ({ initial }: { readonly initial: TaxpayerProfile | 
   const [savedNotice, setSavedNotice] = useState(false);
 
   const [saveState, save] = useAtom(saveTaxpayerProfile, { mode: "promiseExit" });
-
-  const filteredOffices =
-    officeFilter.trim() === ""
-      ? TAX_OFFICES
-      : TAX_OFFICES.filter(
-          (office) =>
-            office.code.includes(officeFilter.trim()) ||
-            office.name.toLowerCase().includes(officeFilter.trim().toLowerCase()),
-        );
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -207,12 +214,6 @@ const TaxpayerProfileForm = ({ initial }: { readonly initial: TaxpayerProfile | 
   };
 
   const failure = accountingFailureMessage(saveState);
-  const selectedOffice = TAX_OFFICES.find((office) => office.code === taxOfficeCode);
-
-  const officeOptions =
-    selectedOffice === undefined || filteredOffices.includes(selectedOffice)
-      ? filteredOffices
-      : [selectedOffice, ...filteredOffices];
 
   return (
     <form onSubmit={handleSubmit} className="grid gap-5">
@@ -259,13 +260,7 @@ const TaxpayerProfileForm = ({ initial }: { readonly initial: TaxpayerProfile | 
               />
             </Field>
             <Field label="Data urodzenia" htmlFor="prof-birth">
-              <Input
-                id="prof-birth"
-                type="date"
-                value={birthDate}
-                onChange={(event) => setBirthDate(event.target.value)}
-                required
-              />
+              <DatePicker id="prof-birth" value={birthDate} onValueChange={setBirthDate} required />
             </Field>
             <Field label="E-mail kontaktowy (opcjonalnie)" htmlFor="prof-email">
               <Input
@@ -288,37 +283,16 @@ const TaxpayerProfileForm = ({ initial }: { readonly initial: TaxpayerProfile | 
             </Field>
           </div>
 
-          <Field
-            label="Urząd skarbowy (KodUrzedu — słownik MF)"
-            htmlFor="prof-us-filter"
-            hint={
-              filteredOffices.length === 0
-                ? "Żaden urząd nie pasuje do filtra. Wybrany urząd pozostaje bez zmian."
-                : undefined
-            }
-          >
-            <div className="grid gap-3 sm:grid-cols-3">
-              <Input
-                id="prof-us-filter"
-                type="search"
-                placeholder="Filtruj po nazwie lub kodzie (np. Warszawa, 1435)…"
-                value={officeFilter}
-                onChange={(event) => setOfficeFilter(event.target.value)}
-              />
-              <div className="sm:col-span-2">
-                <Select
-                  aria-label="Urząd skarbowy"
-                  value={taxOfficeCode}
-                  onChange={(event) => setTaxOfficeCode(event.target.value)}
-                >
-                  {officeOptions.map((office) => (
-                    <option key={office.code} value={office.code}>
-                      {office.code} — {office.name}
-                    </option>
-                  ))}
-                </Select>
-              </div>
-            </div>
+          <Field label="Urząd skarbowy (KodUrzedu — słownik MF)" htmlFor="prof-us">
+            <Combobox
+              id="prof-us"
+              value={taxOfficeCode}
+              onValueChange={setTaxOfficeCode}
+              options={TAX_OFFICE_OPTIONS}
+              placeholder="Wybierz urząd skarbowy"
+              searchPlaceholder="Szukaj po nazwie lub kodzie, np. Warszawa, 1435"
+              emptyLabel="Żaden urząd nie pasuje do wyszukiwania."
+            />
           </Field>
         </CardContent>
       </Card>
@@ -340,35 +314,17 @@ const TaxpayerProfileForm = ({ initial }: { readonly initial: TaxpayerProfile | 
               <Select
                 id="prof-period"
                 value={settlementPeriod}
-                onChange={(event) => {
-                  const found = SETTLEMENT_PERIODS.find((item) => item === event.target.value);
-
-                  if (found !== undefined) setSettlementPeriod(found);
-                }}
-              >
-                {SETTLEMENT_PERIODS.map((period) => (
-                  <option key={period} value={period}>
-                    {settlementPeriodLabel(period)}
-                  </option>
-                ))}
-              </Select>
+                onValueChange={setSettlementPeriod}
+                options={SETTLEMENT_PERIOD_OPTIONS}
+              />
             </Field>
             <Field label="Domyślna stawka ryczałtu" htmlFor="prof-default-rate">
               <Select
                 id="prof-default-rate"
                 value={defaultRate}
-                onChange={(event) => {
-                  const found = LUMP_SUM_RATES.find((rate) => rate === event.target.value);
-
-                  if (found !== undefined) setDefaultRate(found);
-                }}
-              >
-                {LUMP_SUM_RATES.map((rate) => (
-                  <option key={rate} value={rate}>
-                    {formatLumpSumRate(rate)}
-                  </option>
-                ))}
-              </Select>
+                onValueChange={setDefaultRate}
+                options={LUMP_SUM_RATE_OPTIONS}
+              />
             </Field>
             <Field label="Stopa wypadkowa (%)" htmlFor="prof-accident" hint="Od 0,67% do 3,33%.">
               <Input
@@ -387,18 +343,9 @@ const TaxpayerProfileForm = ({ initial }: { readonly initial: TaxpayerProfile | 
               <Select
                 id="prof-health-method"
                 value={healthCalcMethod}
-                onChange={(event) => {
-                  const found = HEALTH_METHODS.find((item) => item === event.target.value);
-
-                  if (found !== undefined) setHealthCalcMethod(found);
-                }}
-              >
-                {HEALTH_METHODS.map((method) => (
-                  <option key={method} value={method}>
-                    {healthCalcMethodLabel(method)}
-                  </option>
-                ))}
-              </Select>
+                onValueChange={setHealthCalcMethod}
+                options={HEALTH_METHOD_OPTIONS}
+              />
             </Field>
             {healthCalcMethod === "simplified" ? (
               <Field label="Przychód z poprzedniego roku (PLN)" htmlFor="prof-prior-rev">
