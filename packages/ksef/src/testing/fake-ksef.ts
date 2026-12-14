@@ -11,6 +11,7 @@ export const FAKE_INVOICE_REFERENCE = "20261214-EE-319D7EE000-B67F415CDC-2C";
 export interface FakeKsefCall {
   readonly method: string;
   readonly path: string;
+  readonly query: string;
   readonly headers: Headers.Headers;
   readonly body: string;
 }
@@ -47,10 +48,16 @@ export interface FakeKsefHeldInvoice {
   readonly invoiceHash: string;
 }
 
+export interface FakeKsefSession {
+  readonly reference: string;
+  readonly pages: ReadonlyArray<ReadonlyArray<Schema.Json>>;
+}
+
 export interface FakeKsefOptions {
   readonly certificates: ReadonlyArray<FakeKsefCertificate>;
   readonly invoiceStatus?: Schema.Json;
   readonly heldInvoices?: ReadonlyArray<FakeKsefHeldInvoice>;
+  readonly originalSession?: FakeKsefSession;
   readonly override?: (call: FakeKsefCall) => Option.Option<FakeKsefReply>;
 }
 
@@ -69,6 +76,46 @@ const unauthorized = answer(401, {
   detail: "Wymagane jest uwierzytelnienie.",
   timestamp: "2026-12-14T10:00:00+00:00",
 });
+
+const SESSION_INVOICES_ROUTE = /^GET \/sessions\/([^/]+)\/invoices$/u;
+
+const CONTINUATION_TOKEN = /^page-(\d+)$/u;
+
+const sessionNotFound = (reference: string): FakeKsefReply =>
+  answer(
+    400,
+    {
+      title: "Bad Request",
+      status: 400,
+      instance: `/v2/sessions/${reference}/invoices`,
+      detail: "Żądanie jest nieprawidłowe.",
+      errors: [
+        {
+          code: 21173,
+          description: "Brak sesji o wskazanym numerze referencyjnym.",
+          details: [`Sesja o numerze referencyjnym ${reference} nie została znaleziona.`],
+        },
+      ],
+      timestamp: "2026-12-14T10:00:00+00:00",
+    },
+    { "content-type": "application/problem+json" },
+  );
+
+const sessionInvoicesReply = (
+  session: FakeKsefSession | undefined,
+  reference: string,
+  call: FakeKsefCall,
+): FakeKsefReply => {
+  if (session?.reference !== reference) return sessionNotFound(reference);
+
+  const token = CONTINUATION_TOKEN.exec(call.headers["x-continuation-token"] ?? "");
+  const index = token === null ? 0 : Number(token[1]);
+
+  return answer(200, {
+    continuationToken: index + 1 < session.pages.length ? `page-${String(index + 1)}` : null,
+    invoices: [...(session.pages[index] ?? [])],
+  });
+};
 
 const signInReply = (route: string): Option.Option<FakeKsefReply> => {
   if (route === "POST /auth/challenge") {
@@ -142,6 +189,12 @@ const reply = (options: FakeKsefOptions, call: FakeKsefCall): FakeKsefReply => {
     return answer(200, options.invoiceStatus);
   }
 
+  const sessionInvoices = SESSION_INVOICES_ROUTE.exec(route);
+
+  if (sessionInvoices !== null) {
+    return sessionInvoicesReply(options.originalSession, sessionInvoices[1] ?? "", call);
+  }
+
   if (route === "POST /invoices/query/metadata") {
     const filter = decodeInvoiceNumberFilter(call.body);
 
@@ -169,6 +222,7 @@ export const fakeKsef = (options: FakeKsefOptions): FakeKsef => {
       const call = {
         method: request.method,
         path: url.pathname.replace(/^\/v2/u, ""),
+        query: url.search,
         headers: request.headers,
         body: Predicate.isTagged(request.body, "Uint8Array")
           ? new TextDecoder().decode(request.body.body)

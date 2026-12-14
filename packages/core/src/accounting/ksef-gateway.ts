@@ -54,7 +54,10 @@ export type KsefSubmissionStatus = Data.TaggedEnum<{
   Processing: {};
   Accepted: { readonly ksefNumber: KsefNumber };
   Rejected: { readonly code: number; readonly reason: string };
-  Duplicate: { readonly originalKsefNumber: KsefNumber | null };
+  Duplicate: {
+    readonly originalKsefNumber: KsefNumber | null;
+    readonly originalSessionReference: string | null;
+  };
 }>;
 
 export const KsefSubmissionStatus = Data.taggedEnum<KsefSubmissionStatus>();
@@ -75,6 +78,7 @@ export interface LocateInvoiceRequest {
   readonly number: DocumentNumber;
   readonly issueDate: IsoDate;
   readonly xml: string;
+  readonly originalSessionReference: string | null;
 }
 
 export interface KsefGatewayApi {

@@ -97,6 +97,46 @@ const describeWithoutStatus = (cause: KsefHttpFailure): string => {
   return "KSeF zwrócił odpowiedź, której nie da się odczytać.";
 };
 
+export interface KsefHttpRefusal {
+  readonly status: number;
+  readonly reasonCode: string | null;
+  readonly errorCodes: ReadonlyArray<number>;
+}
+
+const errorCodesOf = (body: KsefErrorBody): ReadonlyArray<number> =>
+  [
+    ...(body.exception?.exceptionDetailList ?? []).map((detail) => detail.exceptionCode),
+    ...(body.errors ?? []).map((error) => error.code),
+  ].filter((code) => code !== undefined);
+
+export const httpRefusalOf = (
+  cause: KsefHttpFailure,
+): Effect.Effect<Option.Option<KsefHttpRefusal>> => {
+  if (
+    !Predicate.isTagged(cause, "HttpClientError") ||
+    !Predicate.isTagged(cause.reason, "StatusCodeError")
+  ) {
+    return Effect.succeedNone;
+  }
+
+  const { response } = cause.reason;
+
+  return response.json.pipe(
+    Effect.flatMap(Schema.decodeUnknownEffect(KsefErrorBody)),
+    Effect.map((body): KsefHttpRefusal => ({
+      status: response.status,
+      reasonCode: body.reasonCode ?? null,
+      errorCodes: errorCodesOf(body),
+    })),
+    Effect.orElseSucceed((): KsefHttpRefusal => ({
+      status: response.status,
+      reasonCode: null,
+      errorCodes: [],
+    })),
+    Effect.asSome,
+  );
+};
+
 export const httpStatusOf = (cause: KsefHttpFailure): Option.Option<number> =>
   Predicate.isTagged(cause, "HttpClientError") &&
   Predicate.isTagged(cause.reason, "StatusCodeError")

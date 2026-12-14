@@ -34,8 +34,8 @@ import { encryptInvoice, invoiceHashOf } from "./invoice-encryption.ts";
 import type { EncryptedInvoice } from "./invoice-encryption.ts";
 import { KsefAuthPendingError } from "./ksef-gateway.errors.ts";
 import type { KsefEncryptionError } from "./ksef-gateway.errors.ts";
-import { describeHttpFailure, httpStatusOf, sentence } from "./ksef-http-failure.ts";
-import type { KsefHttpFailure } from "./ksef-http-failure.ts";
+import { describeHttpFailure, httpRefusalOf, httpStatusOf, sentence } from "./ksef-http-failure.ts";
+import type { KsefHttpFailure, KsefHttpRefusal } from "./ksef-http-failure.ts";
 import {
   ksefNumberOf,
   SessionInvoiceStatusResponse,
@@ -60,6 +60,12 @@ const QUERY_WINDOW_DAYS = 90;
 const SEND_INVOICE_TIMEOUT = Duration.seconds(30);
 
 const LOOKUP_PAGE_SIZE = 250;
+
+const SESSION_INVOICES_PAGE_SIZE = 1000;
+
+const MAX_SESSION_INVOICE_PAGES = 10;
+
+const SESSION_NOT_FOUND_CODE = 21173;
 
 const FA3_FORM_CODE = { systemCode: "FA (3)", schemaVersion: "1-0E", value: "FA" };
 
@@ -135,6 +141,23 @@ const SendInvoiceResponse = Schema.Struct({ referenceNumber: Schema.NonEmptyStri
 const InvoiceLookupPageResponse = Schema.Struct({
   invoices: Schema.Array(Schema.Struct({ ksefNumber: Schema.String, invoiceHash: Schema.String })),
 });
+
+const SessionInvoicesPageResponse = Schema.Struct({
+  continuationToken: Schema.optional(Schema.NullOr(Schema.String)),
+  invoices: Schema.Array(
+    Schema.Struct({
+      invoiceHash: Schema.String,
+      ksefNumber: Schema.optional(Schema.NullOr(Schema.String)),
+    }),
+  ),
+});
+
+type SessionInvoicesPageResponse = typeof SessionInvoicesPageResponse.Type;
+
+const sessionIsNotOurs = ({ status, reasonCode, errorCodes }: KsefHttpRefusal): boolean =>
+  status === 404 ||
+  (status === 403 && reasonCode === "insufficient-resource-access") ||
+  (status === 400 && errorCodes.includes(SESSION_NOT_FOUND_CODE));
 
 const outcomeOfFailedSend = (cause: KsefHttpFailure): Effect.Effect<KsefSubmitOutcome> =>
   Option.exists(httpStatusOf(cause), (status) => status >= 400 && status < 500)
@@ -545,6 +568,125 @@ export const KsefHttpGateway = {
               ),
             );
 
+        const readSessionInvoices = (
+          url: string,
+          accessToken: Redacted.Redacted,
+          continuationToken: Option.Option<string>,
+        ): Effect.Effect<Option.Option<SessionInvoicesPageResponse>, KsefApiError> =>
+          http
+            .execute(
+              HttpClientRequest.get(url).pipe(
+                HttpClientRequest.acceptJson,
+                problemDetails,
+                HttpClientRequest.bearerToken(Redacted.value(accessToken)),
+                HttpClientRequest.setHeaders(
+                  Option.match(continuationToken, {
+                    onNone: () => ({}),
+                    onSome: (token) => ({ "x-continuation-token": token }),
+                  }),
+                ),
+              ),
+            )
+            .pipe(
+              Effect.flatMap(HttpClientResponse.filterStatusOk),
+              Effect.flatMap(HttpClientResponse.schemaBodyJson(SessionInvoicesPageResponse)),
+              Effect.timeout(Duration.seconds(15)),
+              Effect.asSome,
+              Effect.catch((cause) =>
+                Effect.flatMap(httpRefusalOf(cause), (refusal) =>
+                  Option.exists(refusal, sessionIsNotOurs)
+                    ? Effect.succeedNone
+                    : apiFailure("Nie udało się odczytać faktur sesji w KSeF")(cause),
+                ),
+              ),
+            );
+
+        const findInSession = (
+          credentials: KsefCredentials,
+          sessionReference: string,
+          invoiceHash: string,
+        ): Effect.Effect<Option.Option<string>, KsefAuthenticationError | KsefApiError> =>
+          Effect.gen(function* () {
+            const url = `${baseUrlOf(credentials)}/sessions/${encodeURIComponent(sessionReference)}/invoices?pageSize=${String(SESSION_INVOICES_PAGE_SIZE)}`;
+            const { accessToken } = yield* authenticate(credentials);
+            let continuationToken = Option.none<string>();
+
+            for (let read = 0; read < MAX_SESSION_INVOICE_PAGES; read += 1) {
+              const page = yield* readSessionInvoices(url, accessToken, continuationToken);
+
+              if (Option.isNone(page)) {
+                return Option.none();
+              }
+
+              for (const invoice of page.value.invoices) {
+                if (invoice.invoiceHash === invoiceHash && Predicate.isString(invoice.ksefNumber)) {
+                  return Option.some(invoice.ksefNumber);
+                }
+              }
+
+              continuationToken = Option.filter(
+                Option.fromNullishOr(page.value.continuationToken),
+                (token) => token !== "",
+              );
+
+              if (Option.isNone(continuationToken)) {
+                return Option.none();
+              }
+            }
+
+            return yield* new KsefApiError({
+              reason: `Sesja ${sessionReference} w KSeF ma ponad ${String(MAX_SESSION_INVOICE_PAGES * SESSION_INVOICES_PAGE_SIZE)} faktur, więc nie da się w niej odszukać tej faktury.`,
+            });
+          });
+
+        const findByNumber = (
+          request: LocateInvoiceRequest,
+          invoiceHash: string,
+        ): Effect.Effect<Option.Option<string>, KsefAuthenticationError | KsefApiError> =>
+          Effect.gen(function* () {
+            const window = lookupWindow(request.issueDate, yield* DateTime.now);
+
+            if (Option.isNone(window)) {
+              return Option.none();
+            }
+
+            const baseUrl = baseUrlOf(request.credentials);
+            const signIn = yield* authenticate(request.credentials);
+
+            const page = yield* http
+              .execute(
+                HttpClientRequest.post(
+                  `${baseUrl}/invoices/query/metadata?sortOrder=Asc&pageOffset=0&pageSize=${String(LOOKUP_PAGE_SIZE)}`,
+                ).pipe(
+                  HttpClientRequest.acceptJson,
+                  problemDetails,
+                  HttpClientRequest.bearerToken(Redacted.value(signIn.accessToken)),
+                  HttpClientRequest.bodyJsonUnsafe({
+                    subjectType: "Subject1",
+                    dateRange: {
+                      dateType: "Issue",
+                      from: window.value.from,
+                      to: window.value.to,
+                    },
+                    invoiceNumber: request.number,
+                  }),
+                ),
+              )
+              .pipe(
+                Effect.flatMap(HttpClientResponse.filterStatusOk),
+                Effect.flatMap(HttpClientResponse.schemaBodyJson(InvoiceLookupPageResponse)),
+                Effect.timeout(Duration.seconds(20)),
+                Effect.catch(apiFailure("Nie udało się wyszukać faktury w KSeF")),
+              );
+
+            return Option.map(
+              Option.fromNullishOr(
+                page.invoices.find((invoice) => invoice.invoiceHash === invoiceHash),
+              ),
+              ({ ksefNumber }) => ksefNumber,
+            );
+          });
+
         return KsefGateway.of({
           fetchSalesInvoices: (request) =>
             Effect.gen(function* () {
@@ -691,52 +833,24 @@ export const KsefHttpGateway = {
           locateInvoice: Effect.fn("KsefHttpGateway.locateInvoice")(function* (
             request: LocateInvoiceRequest,
           ) {
-            const window = lookupWindow(request.issueDate, yield* DateTime.now);
-
-            if (Option.isNone(window)) {
-              return Option.none();
-            }
-
             const invoiceHash = yield* invoiceHashOf(request.xml).pipe(
               Effect.mapError((error) => new KsefApiError({ reason: error.reason })),
             );
 
-            const baseUrl = baseUrlOf(request.credentials);
-            const signIn = yield* authenticate(request.credentials);
+            const held =
+              request.originalSessionReference === null
+                ? yield* findByNumber(request, invoiceHash)
+                : yield* findInSession(
+                    request.credentials,
+                    request.originalSessionReference,
+                    invoiceHash,
+                  );
 
-            const page = yield* http
-              .execute(
-                HttpClientRequest.post(
-                  `${baseUrl}/invoices/query/metadata?sortOrder=Asc&pageOffset=0&pageSize=${String(LOOKUP_PAGE_SIZE)}`,
-                ).pipe(
-                  HttpClientRequest.acceptJson,
-                  problemDetails,
-                  HttpClientRequest.bearerToken(Redacted.value(signIn.accessToken)),
-                  HttpClientRequest.bodyJsonUnsafe({
-                    subjectType: "Subject1",
-                    dateRange: {
-                      dateType: "Issue",
-                      from: window.value.from,
-                      to: window.value.to,
-                    },
-                    invoiceNumber: request.number,
-                  }),
-                ),
-              )
-              .pipe(
-                Effect.flatMap(HttpClientResponse.filterStatusOk),
-                Effect.flatMap(HttpClientResponse.schemaBodyJson(InvoiceLookupPageResponse)),
-                Effect.timeout(Duration.seconds(20)),
-                Effect.catch(apiFailure("Nie udało się wyszukać faktury w KSeF")),
-              );
-
-            const match = page.invoices.find((invoice) => invoice.invoiceHash === invoiceHash);
-
-            if (match === undefined) {
+            if (Option.isNone(held)) {
               return Option.none();
             }
 
-            return yield* Effect.fromOption(ksefNumberOf(match.ksefNumber)).pipe(
+            return yield* Effect.fromOption(ksefNumberOf(held.value)).pipe(
               Effect.asSome,
               Effect.mapError(
                 () =>

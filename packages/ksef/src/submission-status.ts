@@ -32,6 +32,9 @@ const NOT_PROCESSED_CODES: ReadonlySet<number> = new Set([405, 500, 550]);
 export const ksefNumberOf = (value: string | null | undefined): Option.Option<KsefNumber> =>
   Schema.decodeUnknownOption(KsefNumber)(value);
 
+const sessionReferenceOf = (value: string | null | undefined): string | null =>
+  value === undefined || value === "" ? null : value;
+
 const rejectionReason = (status: SessionInvoiceStatusResponse["status"]): string => {
   const described = [status.description, ...(status.details ?? [])]
     .filter((part) => part !== "")
@@ -76,6 +79,9 @@ export const submissionStatusOf = (
       KsefSubmissionStatus.Duplicate({
         originalKsefNumber: Option.getOrNull(
           ksefNumberOf(status.extensions?.["originalKsefNumber"]),
+        ),
+        originalSessionReference: sessionReferenceOf(
+          status.extensions?.["originalSessionReferenceNumber"],
         ),
       }),
     );

@@ -86,6 +86,8 @@ const SESSION_REFERENCE = "20261214-SO-2C3E6C8000-B675CF5D68-07";
 
 const INVOICE_REFERENCE = "20261214-EE-319D7EE000-B67F415CDC-2C";
 
+const FIRST_ATTEMPT_SESSION_REFERENCE = "20261214-SO-2F14610000-242991F8C9-B4";
+
 const taken = KsefSubmitOutcome.Taken({
   sessionReference: SESSION_REFERENCE,
   invoiceReference: INVOICE_REFERENCE,
@@ -118,8 +120,22 @@ const rejected: StatusAnswer = Effect.succeed(
 );
 
 const duplicate: StatusAnswer = Effect.succeed(
-  KsefSubmissionStatus.Duplicate({ originalKsefNumber: null }),
+  KsefSubmissionStatus.Duplicate({ originalKsefNumber: null, originalSessionReference: null }),
 );
+
+const duplicateOfTheFirstAttempt: StatusAnswer = Effect.succeed(
+  KsefSubmissionStatus.Duplicate({
+    originalKsefNumber: FIRST_ATTEMPT_KSEF_NUMBER,
+    originalSessionReference: FIRST_ATTEMPT_SESSION_REFERENCE,
+  }),
+);
+
+const listedOnlyInTheSessionOfTheFirstAttempt = ({
+  originalSessionReference,
+}: LocateInvoiceRequest): LocateAnswer =>
+  originalSessionReference === FIRST_ATTEMPT_SESSION_REFERENCE
+    ? Effect.succeedSome(FIRST_ATTEMPT_KSEF_NUMBER)
+    : Effect.succeedNone;
 
 const ksefIsDown: StatusAnswer = Effect.fail(new KsefApiError({ reason: "KSeF nie odpowiada." }));
 
@@ -138,7 +154,7 @@ interface Scenario {
   readonly drafts: ReadonlyArray<readonly [InvoiceId, InvoiceDraftContent]>;
   readonly submits: ReadonlyArray<KsefSubmitOutcome>;
   readonly statuses: ReadonlyArray<StatusAnswer>;
-  readonly locates: ReadonlyArray<LocateAnswer>;
+  readonly locates: ReadonlyArray<(request: LocateInvoiceRequest) => LocateAnswer>;
 }
 
 const frozenFieldsOf = ({
@@ -379,7 +395,10 @@ const makeWorld = (overrides: Partial<Scenario> = {}) => {
       Effect.suspend(() => {
         located.push(request);
 
-        return locates.shift() ?? Effect.die("KSeF was searched when the test did not script it");
+        return (
+          locates.shift()?.(request) ??
+          Effect.die("KSeF was searched when the test did not script it")
+        );
       }),
   });
 
@@ -1100,7 +1119,7 @@ describe("InvoiceService.check", () => {
       const world = makeWorld({
         submits: [unknown, taken],
         statuses: [duplicate],
-        locates: [Effect.succeedSome(FIRST_ATTEMPT_KSEF_NUMBER)],
+        locates: [() => Effect.succeedSome(FIRST_ATTEMPT_KSEF_NUMBER)],
       });
 
       return inWorld(
@@ -1121,6 +1140,43 @@ describe("InvoiceService.check", () => {
           assert.strictEqual(world.located[0]?.number, "12/12/2026");
           assert.strictEqual(world.located[0]?.issueDate, "2026-12-14");
           assert.strictEqual(world.located[0]?.xml, xmlBuiltAtStart);
+          assert.strictEqual(world.located[0]?.originalSessionReference, null);
+          assert.deepStrictEqual(
+            world.booked.map(({ entry }) => entry.ksefNumber),
+            [FIRST_ATTEMPT_KSEF_NUMBER],
+          );
+        }),
+      );
+    },
+  );
+
+  it.effect(
+    "settles a duplicate from the session of the first attempt while KSeF's search does not list the invoice yet",
+    () => {
+      const world = makeWorld({
+        submits: [unknown, taken],
+        statuses: [duplicateOfTheFirstAttempt],
+        locates: [listedOnlyInTheSessionOfTheFirstAttempt],
+      });
+
+      return inWorld(
+        world,
+        Effect.gen(function* () {
+          yield* send();
+          yield* TestClock.adjust("121 seconds");
+          yield* check();
+
+          const settled = yield* check();
+
+          assert.strictEqual(settled._tag, "Accepted");
+          assert.strictEqual(
+            Invoice.guards.Accepted(settled) ? settled.ksefNumber : null,
+            FIRST_ATTEMPT_KSEF_NUMBER,
+          );
+          assert.strictEqual(
+            world.located[0]?.originalSessionReference,
+            FIRST_ATTEMPT_SESSION_REFERENCE,
+          );
           assert.deepStrictEqual(
             world.booked.map(({ entry }) => entry.ksefNumber),
             [FIRST_ATTEMPT_KSEF_NUMBER],
@@ -1134,7 +1190,7 @@ describe("InvoiceService.check", () => {
     const world = makeWorld({
       submits: [taken],
       statuses: [duplicate],
-      locates: [Effect.succeedNone],
+      locates: [() => Effect.succeedNone],
     });
 
     return inWorld(
@@ -1170,7 +1226,9 @@ describe("InvoiceService.check", () => {
       const world = makeWorld({
         submits: [taken],
         statuses: [ksefIsDown, duplicate, accepted],
-        locates: [Effect.fail(new KsefApiError({ reason: "KSeF nie odpowiada na wyszukiwanie." }))],
+        locates: [
+          () => Effect.fail(new KsefApiError({ reason: "KSeF nie odpowiada na wyszukiwanie." })),
+        ],
       });
 
       return inWorld(
@@ -1310,7 +1368,7 @@ describe("InvoiceService.check after the process died", () => {
       const world = makeWorld({
         submits: [taken],
         statuses: [duplicate],
-        locates: [Effect.succeedSome(FIRST_ATTEMPT_KSEF_NUMBER)],
+        locates: [() => Effect.succeedSome(FIRST_ATTEMPT_KSEF_NUMBER)],
       });
 
       return inWorld(

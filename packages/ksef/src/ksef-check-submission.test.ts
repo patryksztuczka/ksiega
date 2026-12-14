@@ -91,7 +91,7 @@ describe("KsefHttpGateway.checkSubmission", () => {
     }),
   );
 
-  it.effect("reports a duplicate with the KSeF number of the invoice KSeF already holds", () =>
+  it.effect("reports a duplicate with the KSeF number and the session of the original", () =>
     Effect.gen(function* () {
       const fake = fakeKsef({
         certificates,
@@ -110,12 +110,15 @@ describe("KsefHttpGateway.checkSubmission", () => {
 
       assert.deepStrictEqual(
         yield* check(fake),
-        KsefSubmissionStatus.Duplicate({ originalKsefNumber: KSEF_NUMBER }),
+        KsefSubmissionStatus.Duplicate({
+          originalKsefNumber: KSEF_NUMBER,
+          originalSessionReference: "20261214-SO-2F14610000-242991F8C9-B4",
+        }),
       );
     }),
   );
 
-  it.effect("reports a duplicate without a number when KSeF does not name the original", () =>
+  it.effect("reports a bare duplicate when KSeF does not name the original", () =>
     Effect.gen(function* () {
       const fake = fakeKsef({
         certificates,
@@ -124,7 +127,10 @@ describe("KsefHttpGateway.checkSubmission", () => {
 
       assert.deepStrictEqual(
         yield* check(fake),
-        KsefSubmissionStatus.Duplicate({ originalKsefNumber: null }),
+        KsefSubmissionStatus.Duplicate({
+          originalKsefNumber: null,
+          originalSessionReference: null,
+        }),
       );
     }),
   );

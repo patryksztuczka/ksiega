@@ -503,6 +503,7 @@ export class InvoiceService extends Context.Service<InvoiceService, InvoiceServi
         ownerId: UserId,
         invoice: ProcessingInvoice,
         credentials: KsefCredentials,
+        originalSessionReference: string | null,
       ) {
         const xml = yield* invoices.findXml(ownerId, invoice.id);
 
@@ -516,6 +517,7 @@ export class InvoiceService extends Context.Service<InvoiceService, InvoiceServi
             number: invoice.document.number,
             issueDate: invoice.document.issueDate,
             xml: xml.value,
+            originalSessionReference,
           }),
         );
 
@@ -555,7 +557,8 @@ export class InvoiceService extends Context.Service<InvoiceService, InvoiceServi
           Processing: () => Effect.succeed<Invoice>(invoice),
           Accepted: ({ ksefNumber }) => settle(ownerId, invoice, ksefNumber),
           Rejected: (refusal) => reopen(ownerId, invoice, refusal),
-          Duplicate: () => settleDuplicate(ownerId, invoice, credentials.success),
+          Duplicate: ({ originalSessionReference }) =>
+            settleDuplicate(ownerId, invoice, credentials.success, originalSessionReference),
         });
       });
 
