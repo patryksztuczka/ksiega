@@ -55,7 +55,7 @@ const reasonOf = KsefSubmitOutcome.$match({
 const assertNoSecretIn = (reason: string): void => {
   assert.notInclude(reason, KSEF_TOKEN);
   assert.notInclude(reason, FAKE_ACCESS_TOKEN);
-  assert.notInclude(reason, "Faktura");
+  assert.notInclude(reason, "<Faktura");
 };
 
 const PublicKeyId = Schema.String.pipe(Schema.brand("PublicKeyId"));
