@@ -19,10 +19,7 @@ import {
 } from "@ksiega/domain/accounting/money";
 import type { LumpSumRate } from "@ksiega/domain/accounting/money";
 import type { ExpectedZusMonth, HealthBracket } from "@ksiega/domain/accounting/tax-summary";
-import type {
-  HealthCalcMethod,
-  SettlementPeriod,
-} from "@ksiega/domain/accounting/taxpayer-profile";
+import type { SettlementPeriod } from "@ksiega/domain/accounting/taxpayer-profile";
 import { TaxYear } from "@ksiega/domain/accounting/zus-payment";
 import type { ZusRegime } from "@ksiega/domain/accounting/zus-period";
 import { DateTime, Match } from "effect";
@@ -144,13 +141,6 @@ export const settlementPeriodLabel = (period: SettlementPeriod): string =>
   Match.value(period).pipe(
     Match.when("monthly", () => "Miesięcznie"),
     Match.when("quarterly", () => "Kwartalnie"),
-    Match.exhaustive,
-  );
-
-export const healthCalcMethodLabel = (method: HealthCalcMethod): string =>
-  Match.value(method).pipe(
-    Match.when("progressive", () => "Progresywna (przychód narastająco w roku)"),
-    Match.when("simplified", () => "Uproszczona (przychód z poprzedniego roku)"),
     Match.exhaustive,
   );
 
