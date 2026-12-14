@@ -89,7 +89,7 @@ An XML document conforming to the Ministry of Finance `JPK_EWP (4)` schema versi
 _Avoid_: Tax return, XML dump, JPK file
 
 **KSeF Connection**:
-A User's link to a KSeF API 2.0 environment (`test`, `demo`, or `prod`) backed by an encrypted authorization token used to retrieve sales invoices (Accounting ADR 0003).
+A User's link to a KSeF API 2.0 environment (`test`, `demo`, or `prod`) backed by an encrypted authorization token. It is used to retrieve sales invoices and to send Invoices. An Invoice remembers the environment it was sent to and is followed only through a KSeF Connection to that environment (Accounting ADR 0003). See [Accounting](./accounting.md).
 _Avoid_: KSeF session, API key
 
 **KSeF Invoice**:
@@ -101,7 +101,7 @@ A customer (nabywca) saved for reuse: a name, one tax identifier (a Polish NIP, 
 _Avoid_: Customer, client, counterparty, contractor
 
 **Invoice**:
-A sales invoice written in the app. It is an Invoice Draft until it is sent, then Sending, Processing, and Accepted once KSeF assigns its KSeF Number (Accounting ADR 0004).
+A sales invoice written in the app. It is an Invoice Draft until it is sent, then Sending while it is handed to KSeF, Processing while KSeF checks it, and Accepted once KSeF assigns its KSeF Number. When KSeF refuses or rejects it, it becomes an Invoice Draft again and carries KSeF's reason (Accounting ADR 0004).
 _Avoid_: Issued invoice, sales document, KSeF Invoice
 
 **Invoice Draft**:
