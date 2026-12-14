@@ -73,6 +73,8 @@ export const PkdCode = Schema.String.check(Schema.isPattern(/^\d{2}\.\d{2}\.[A-Z
 
 export type PkdCode = typeof PkdCode.Type;
 
+export const MAX_OTHER_PKD_CODES = 100;
+
 export const parsePkdCode = (raw: string): Option.Option<PkdCode> => {
   const match = /^(?<division>\d{2})\.?(?<groupAndClass>\d{2})\.?(?<subclass>[A-Z])$/u.exec(
     raw.trim().toUpperCase(),
@@ -100,9 +102,42 @@ export const TaxpayerProfileFields = {
   accidentRateBps: AccidentRateBps,
   healthCalcMethod: HealthCalcMethod,
   priorYearRevenueGrosze: Schema.NullOr(NonNegativeGrosze),
+  mainPkdCode: Schema.NullOr(PkdCode),
+  otherPkdCodes: Schema.Array(PkdCode),
 } as const;
 
-export const TaxpayerProfileInput = Schema.Struct(TaxpayerProfileFields);
+interface PkdCodes {
+  readonly mainPkdCode: PkdCode | null;
+  readonly otherPkdCodes: ReadonlyArray<PkdCode>;
+}
+
+const otherPkdCodesAreUnique = Schema.makeFilter(
+  ({ otherPkdCodes }: PkdCodes) => new Set(otherPkdCodes).size === otherPkdCodes.length,
+  { message: "The other PKD codes must not repeat" },
+);
+
+const otherPkdCodesExcludeMain = Schema.makeFilter(
+  ({ mainPkdCode, otherPkdCodes }: PkdCodes) =>
+    mainPkdCode === null || !otherPkdCodes.includes(mainPkdCode),
+  { message: "The main PKD code must not be listed among the other PKD codes" },
+);
+
+const otherPkdCodesNeedMain = Schema.makeFilter(
+  ({ mainPkdCode, otherPkdCodes }: PkdCodes) => mainPkdCode !== null || otherPkdCodes.length === 0,
+  { message: "Other PKD codes need a main PKD code" },
+);
+
+const otherPkdCodesFitLimit = Schema.makeFilter(
+  ({ otherPkdCodes }: PkdCodes) => otherPkdCodes.length <= MAX_OTHER_PKD_CODES,
+  { message: `A Taxpayer Profile holds at most ${String(MAX_OTHER_PKD_CODES)} other PKD codes` },
+);
+
+export const TaxpayerProfileInput = Schema.Struct(TaxpayerProfileFields).check(
+  otherPkdCodesAreUnique,
+  otherPkdCodesExcludeMain,
+  otherPkdCodesNeedMain,
+  otherPkdCodesFitLimit,
+);
 
 export type TaxpayerProfileInput = typeof TaxpayerProfileInput.Type;
 

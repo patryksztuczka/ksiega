@@ -28,7 +28,9 @@ import {
   FirstName,
   LastName,
   Nip,
+  PkdCode,
 } from "@ksiega/domain/accounting/taxpayer-profile";
+import type { TaxpayerProfileInput } from "@ksiega/domain/accounting/taxpayer-profile";
 import { CalendarMonth, TaxYear } from "@ksiega/domain/accounting/zus-payment";
 import type { ZusPeriodInput } from "@ksiega/domain/accounting/zus-period";
 import { UserId } from "@ksiega/domain/identity/user";
@@ -42,6 +44,10 @@ const alice = UserId.make("user-alice");
 
 const bob = UserId.make("user-bob");
 
+const carol = UserId.make("user-carol");
+
+const dave = UserId.make("user-dave");
+
 const now = DateTime.makeUnsafe("2026-12-13T12:00:00.000Z");
 
 const seedUsers = Effect.gen(function* () {
@@ -50,9 +56,30 @@ const seedUsers = Effect.gen(function* () {
   yield* sql`
     insert into "users" ("id", "name", "email", "emailVerified")
     values ('user-alice', 'Alice', 'alice@example.com', true),
-           ('user-bob', 'Bob', 'bob@example.com', true)
+           ('user-bob', 'Bob', 'bob@example.com', true),
+           ('user-carol', 'Carol', 'carol@example.com', true),
+           ('user-dave', 'Dave', 'dave@example.com', true)
   `;
 });
+
+const carolProfile: TaxpayerProfileInput = {
+  nip: Nip.make("5261040828"),
+  firstName: FirstName.make("Karolina"),
+  lastName: LastName.make("Wilk"),
+  birthDate: IsoDate.make("1988-11-03"),
+  taxOfficeCode: TaxOfficeCode.make("1435"),
+  email: null,
+  phone: null,
+  isVatPayer: true,
+  cashBasisPit: false,
+  settlementPeriod: "monthly",
+  defaultRate: "12",
+  accidentRateBps: AccidentRateBps.make(167),
+  healthCalcMethod: "progressive",
+  priorYearRevenueGrosze: null,
+  mainPkdCode: null,
+  otherPkdCodes: [],
+};
 
 const zusPeriod = (
   regime: ZusPeriodInput["regime"],
@@ -94,6 +121,8 @@ describe("Accounting stores on Postgres", () => {
             accidentRateBps: AccidentRateBps.make(167),
             healthCalcMethod: "progressive",
             priorYearRevenueGrosze: NonNegativeGrosze.make(15_000_000),
+            mainPkdCode: null,
+            otherPkdCodes: [],
           },
         });
 
@@ -119,12 +148,73 @@ describe("Accounting stores on Postgres", () => {
             accidentRateBps: AccidentRateBps.make(167),
             healthCalcMethod: "simplified",
             priorYearRevenueGrosze: NonNegativeGrosze.make(5_000_000),
+            mainPkdCode: null,
+            otherPkdCodes: [],
           },
         });
 
         assert.strictEqual(updated.lastName, "Nowak");
         assert.strictEqual(updated.settlementPeriod, "quarterly");
         assert.strictEqual(updated.cashBasisPit, true);
+      }),
+    );
+
+    it.effect("stores the main PKD code and the other PKD codes in order, then clears them", () =>
+      Effect.gen(function* () {
+        const profiles = yield* TaxpayerProfileStore;
+
+        const otherPkdCodes = ["62.02.Z", "63.11.Z", "58.29.Z"].map((code) => PkdCode.make(code));
+
+        const saved = yield* profiles.upsert({
+          ownerId: carol,
+          updatedAt: now,
+          profile: { ...carolProfile, mainPkdCode: PkdCode.make("62.01.Z"), otherPkdCodes },
+        });
+
+        assert.strictEqual(saved.mainPkdCode, "62.01.Z");
+        assert.deepStrictEqual(saved.otherPkdCodes, otherPkdCodes);
+
+        const found = Option.getOrThrow(yield* profiles.findByOwner(carol));
+
+        assert.strictEqual(found.mainPkdCode, "62.01.Z");
+        assert.deepStrictEqual(found.otherPkdCodes, otherPkdCodes);
+
+        const cleared = yield* profiles.upsert({
+          ownerId: carol,
+          updatedAt: now,
+          profile: carolProfile,
+        });
+
+        assert.strictEqual(cleared.mainPkdCode, null);
+        assert.deepStrictEqual(cleared.otherPkdCodes, []);
+
+        const foundCleared = Option.getOrThrow(yield* profiles.findByOwner(carol));
+
+        assert.strictEqual(foundCleared.mainPkdCode, null);
+        assert.deepStrictEqual(foundCleared.otherPkdCodes, []);
+      }),
+    );
+
+    it.effect("reads a profile row written without PKD columns as having no PKD codes", () =>
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        const profiles = yield* TaxpayerProfileStore;
+
+        yield* sql`
+          insert into "taxpayer_profiles" (
+            "ownerId", "nip", "firstName", "lastName", "birthDate", "taxOfficeCode",
+            "settlementPeriod", "defaultRate", "updatedAt"
+          )
+          values (
+            ${dave}, '5261040828', 'Dawid', 'Lis', '1985-01-02', '1435',
+            'monthly', '12', now()
+          )
+        `;
+
+        const found = Option.getOrThrow(yield* profiles.findByOwner(dave));
+
+        assert.strictEqual(found.mainPkdCode, null);
+        assert.deepStrictEqual(found.otherPkdCodes, []);
       }),
     );
 

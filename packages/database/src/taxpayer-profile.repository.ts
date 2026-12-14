@@ -9,6 +9,7 @@ import {
   HealthCalcMethod,
   LastName,
   Nip,
+  PkdCode,
   SettlementPeriod,
   TaxpayerProfile,
 } from "@ksiega/domain/accounting/taxpayer-profile";
@@ -33,6 +34,8 @@ const TaxpayerProfileRow = Schema.Struct({
   accidentRateBps: AccidentRateBps,
   healthCalcMethod: HealthCalcMethod,
   priorYearRevenueGrosze: Schema.NullOr(NonNegativeGroszeFromSql),
+  mainPkdCode: Schema.NullOr(PkdCode),
+  otherPkdCodes: Schema.Array(PkdCode),
   updatedAt: Schema.DateTimeUtcFromDate,
 });
 
@@ -52,6 +55,8 @@ const UpsertTaxpayerProfileRow = Schema.Struct({
   accidentRateBps: AccidentRateBps,
   healthCalcMethod: HealthCalcMethod,
   priorYearRevenueGrosze: Schema.NullOr(NonNegativeGrosze),
+  mainPkdCode: Schema.NullOr(PkdCode),
+  otherPkdCodes: Schema.Array(PkdCode),
   updatedAt: Schema.DateTimeUtcFromDate,
 });
 
@@ -70,7 +75,7 @@ export const TaxpayerProfileRepositoryLayer = Layer.effect(
           "nip", "firstName", "lastName", "birthDate", "taxOfficeCode",
           "email", "phone", "isVatPayer", "cashBasisPit", "settlementPeriod",
           "defaultRate", "accidentRateBps", "healthCalcMethod", "priorYearRevenueGrosze",
-          "updatedAt"
+          "mainPkdCode", "otherPkdCodes", "updatedAt"
         from "taxpayer_profiles"
         where "ownerId" = ${ownerId}
       `,
@@ -96,12 +101,14 @@ export const TaxpayerProfileRepositoryLayer = Layer.effect(
           "accidentRateBps" = excluded."accidentRateBps",
           "healthCalcMethod" = excluded."healthCalcMethod",
           "priorYearRevenueGrosze" = excluded."priorYearRevenueGrosze",
+          "mainPkdCode" = excluded."mainPkdCode",
+          "otherPkdCodes" = excluded."otherPkdCodes",
           "updatedAt" = excluded."updatedAt"
         returning
           "nip", "firstName", "lastName", "birthDate", "taxOfficeCode",
           "email", "phone", "isVatPayer", "cashBasisPit", "settlementPeriod",
           "defaultRate", "accidentRateBps", "healthCalcMethod", "priorYearRevenueGrosze",
-          "updatedAt"
+          "mainPkdCode", "otherPkdCodes", "updatedAt"
       `,
     });
 

@@ -206,6 +206,8 @@ const TaxpayerProfileForm = ({ initial }: { readonly initial: TaxpayerProfile | 
         Option.isSome(priorRevParsed) && priorRevParsed.value >= 0
           ? NonNegativeGrosze.make(priorRevParsed.value)
           : null,
+      mainPkdCode: initial?.mainPkdCode ?? null,
+      otherPkdCodes: initial?.otherPkdCodes ?? [],
     });
 
     if (Exit.isSuccess(exit)) {
