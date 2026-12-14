@@ -1,4 +1,4 @@
-import { useAtom, useAtomRefresh, useAtomValue } from "@effect/atom-react";
+import { useAtom, useAtomRefresh } from "@effect/atom-react";
 import { recordZusPayment, taxYearSummary, zusPayments } from "@ksiega/client-runtime/accounting";
 import type { ExpectedZusMonth, TaxYearSummary } from "@ksiega/domain/accounting/tax-summary";
 import { Badge } from "@ksiega/ui/components/badge";
@@ -19,6 +19,7 @@ import { HeartPulseIcon, ReceiptTextIcon, ShieldCheckIcon, WalletIcon } from "lu
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router";
 
+import { useCachedAtomValue } from "../../../shared/data/use-cached-atom-value.ts";
 import { Notice } from "../../../shared/feedback/notice.tsx";
 import { useSelectedTaxYear } from "../api/selected-tax-year.ts";
 import { RecordZusPaymentForm } from "../forms/record-zus-payment-form.tsx";
@@ -121,8 +122,8 @@ export const TaxesAndZusPage = () => {
   const summaryAtom = taxYearSummary(year);
   const paymentsAtom = zusPayments(year);
 
-  const summaryResult = useAtomValue(summaryAtom);
-  const paymentsResult = useAtomValue(paymentsAtom);
+  const summaryResult = useCachedAtomValue(summaryAtom);
+  const paymentsResult = useCachedAtomValue(paymentsAtom);
   const refresh = useAtomRefresh(summaryAtom);
   const [recorded, record] = useAtom(recordZusPayment, { mode: "promiseExit" });
   const [prefill, setPrefill] = useState<ZusPrefill | undefined>(undefined);

@@ -1,4 +1,4 @@
-import { useAtom, useAtomValue } from "@effect/atom-react";
+import { useAtom } from "@effect/atom-react";
 import {
   fetchKsefInvoices,
   importKsefInvoices,
@@ -53,6 +53,7 @@ import {
 import { useState } from "react";
 import type { FormEvent } from "react";
 
+import { useCachedAtomValue } from "../../../shared/data/use-cached-atom-value.ts";
 import { EmptyState } from "../../../shared/feedback/empty-state.tsx";
 import { Notice } from "../../../shared/feedback/notice.tsx";
 import { useSelectedTaxYear } from "../api/selected-tax-year.ts";
@@ -80,8 +81,8 @@ const KSEF_ENVIRONMENTS: ReadonlyArray<{
 
 export const KsefImportPage = () => {
   const { year } = useSelectedTaxYear();
-  const connectionResult = useAtomValue(ksefConnection);
-  const profileResult = useAtomValue(taxpayerProfile);
+  const connectionResult = useCachedAtomValue(ksefConnection);
+  const profileResult = useCachedAtomValue(taxpayerProfile);
 
   const [saveState, saveConn] = useAtom(saveKsefConnection, { mode: "promiseExit" });
   const [removeState, removeConn] = useAtom(removeKsefConnection, { mode: "promiseExit" });

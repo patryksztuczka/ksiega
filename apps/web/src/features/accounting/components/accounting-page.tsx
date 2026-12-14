@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 
 import { PageHeader } from "../../../shared/layout/page-header.tsx";
+import { useAccountingPrefetch } from "../api/accounting-prefetch.ts";
 import { YearSelect } from "./year-select.tsx";
 
 interface AccountingPageProps {
@@ -17,12 +18,16 @@ export const AccountingPage = ({
   actions,
   yearless = false,
   children,
-}: AccountingPageProps) => (
-  <div className="grid grid-cols-1 gap-6">
-    <PageHeader title={title} description={description}>
-      {actions}
-      {yearless ? undefined : <YearSelect />}
-    </PageHeader>
-    {children}
-  </div>
-);
+}: AccountingPageProps) => {
+  useAccountingPrefetch();
+
+  return (
+    <div className="grid grid-cols-1 gap-6">
+      <PageHeader title={title} description={description}>
+        {actions}
+        {yearless ? undefined : <YearSelect />}
+      </PageHeader>
+      {children}
+    </div>
+  );
+};

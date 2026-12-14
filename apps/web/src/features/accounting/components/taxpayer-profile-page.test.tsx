@@ -17,6 +17,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
 import { DateTime, Effect, Layer } from "effect";
 import { Atom } from "effect/reactivity";
+import { MemoryRouter } from "react-router";
 import { describe, expect, it } from "vite-plus/test";
 
 import { TaxpayerProfilePage } from "./taxpayer-profile-page.tsx";
@@ -77,9 +78,11 @@ const renderProfilePage = async ({
   );
 
   const view = render(
-    <RegistryProvider initialValues={[Atom.initialValue(clientLayer, layer)]}>
-      <TaxpayerProfilePage />
-    </RegistryProvider>,
+    <MemoryRouter>
+      <RegistryProvider initialValues={[Atom.initialValue(clientLayer, layer)]}>
+        <TaxpayerProfilePage />
+      </RegistryProvider>
+    </MemoryRouter>,
   );
 
   const otherCodes = await screen.findByLabelText("Pozostałe kody PKD");

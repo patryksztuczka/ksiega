@@ -1,4 +1,4 @@
-import { useAtom, useAtomRefresh, useAtomValue } from "@effect/atom-react";
+import { useAtom, useAtomRefresh } from "@effect/atom-react";
 import {
   createRevenueEntry,
   removeRevenueEntry,
@@ -30,6 +30,7 @@ import {
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router";
 
+import { useCachedAtomValue } from "../../../shared/data/use-cached-atom-value.ts";
 import { EmptyState } from "../../../shared/feedback/empty-state.tsx";
 import { Notice } from "../../../shared/feedback/notice.tsx";
 import { useSelectedTaxYear } from "../api/selected-tax-year.ts";
@@ -145,9 +146,9 @@ export const RevenueLedgerPage = () => {
   const entriesAtom = revenueEntries(year);
   const summaryAtom = taxYearSummary(year);
 
-  const entriesResult = useAtomValue(entriesAtom);
-  const summaryResult = useAtomValue(summaryAtom);
-  const profileResult = useAtomValue(taxpayerProfile);
+  const entriesResult = useCachedAtomValue(entriesAtom);
+  const summaryResult = useCachedAtomValue(summaryAtom);
+  const profileResult = useCachedAtomValue(taxpayerProfile);
   const refresh = useAtomRefresh(entriesAtom);
   const [created, create] = useAtom(createRevenueEntry, { mode: "promiseExit" });
 

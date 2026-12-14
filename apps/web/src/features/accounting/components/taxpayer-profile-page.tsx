@@ -1,4 +1,4 @@
-import { useAtom, useAtomValue } from "@effect/atom-react";
+import { useAtom } from "@effect/atom-react";
 import { saveTaxpayerProfile, taxpayerProfile } from "@ksiega/client-runtime/accounting";
 import { TAX_OFFICES } from "@ksiega/domain/accounting/tax-offices";
 import { parsePkdCode } from "@ksiega/domain/accounting/taxpayer-profile";
@@ -18,11 +18,12 @@ import { settingLabelId, SettingRow, SettingsSection } from "@ksiega/ui/componen
 import { Skeleton } from "@ksiega/ui/components/skeleton";
 import { Switch } from "@ksiega/ui/components/switch";
 import { cn } from "@ksiega/ui/lib/utils";
-import { Exit, Option } from "effect";
+import { DateTime, Exit, Option } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { useState } from "react";
 import type { ComponentProps } from "react";
 
+import { useCachedAtomValue } from "../../../shared/data/use-cached-atom-value.ts";
 import { Notice } from "../../../shared/feedback/notice.tsx";
 import { AutosaveIndicator } from "../../../shared/forms/autosave-indicator.tsx";
 import type { AutosaveIndicatorState } from "../../../shared/forms/autosave-indicator.tsx";
@@ -119,7 +120,12 @@ const SuffixInput = ({
   </div>
 );
 
-const TaxpayerProfileForm = ({ initial }: { readonly initial: TaxpayerProfile | null }) => {
+interface TaxpayerProfileFormProps {
+  readonly initial: TaxpayerProfile | null;
+  readonly onEdited: () => void;
+}
+
+const TaxpayerProfileForm = ({ initial, onEdited }: TaxpayerProfileFormProps) => {
   const [draft, setDraft] = useState(() => draftOfTaxpayerProfile(initial));
   const [otherPkdEntry, setOtherPkdEntry] = useState("");
   const [otherPkdEntryError, setOtherPkdEntryError] = useState<string | undefined>(undefined);
@@ -149,6 +155,7 @@ const TaxpayerProfileForm = ({ initial }: { readonly initial: TaxpayerProfile | 
   ) => {
     setDraft((current) => ({ ...current, [field]: value }));
     setEdited(true);
+    onEdited();
   };
 
   const setNow = <Field extends keyof TaxpayerProfileDraft>(
@@ -479,8 +486,10 @@ const SectionSkeleton = ({ rows }: { readonly rows: number }) => (
 );
 
 export const TaxpayerProfilePage = () => {
-  const result = useAtomValue(taxpayerProfile);
+  const result = useCachedAtomValue(taxpayerProfile);
   const profile = Option.getOrUndefined(AsyncResult.value(result));
+  const [editedVersion, setEditedVersion] = useState<string | undefined>(undefined);
+  const version = profile ? DateTime.formatIso(profile.updatedAt) : "new";
 
   return (
     <AccountingPage
@@ -497,7 +506,13 @@ export const TaxpayerProfilePage = () => {
           </div>
         ) : (
           <>
-            <TaxpayerProfileForm initial={profile} />
+            <TaxpayerProfileForm
+              key={editedVersion ?? version}
+              initial={profile}
+              onEdited={() => {
+                setEditedVersion((current) => current ?? version);
+              }}
+            />
             <ZusPeriodsCard />
           </>
         )}

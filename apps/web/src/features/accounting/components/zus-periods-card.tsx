@@ -1,4 +1,4 @@
-import { useAtomRefresh, useAtomValue } from "@effect/atom-react";
+import { useAtomRefresh } from "@effect/atom-react";
 import { zusPeriods } from "@ksiega/client-runtime/accounting";
 import { formatGroszeDecimal } from "@ksiega/domain/accounting/money";
 import type { ZusPeriod, ZusRegime } from "@ksiega/domain/accounting/zus-period";
@@ -13,6 +13,7 @@ import { AsyncResult } from "effect/reactivity";
 import { CalendarRangeIcon, PencilIcon } from "lucide-react";
 import { useState } from "react";
 
+import { useCachedAtomValue } from "../../../shared/data/use-cached-atom-value.ts";
 import { EmptyState } from "../../../shared/feedback/empty-state.tsx";
 import { Notice } from "../../../shared/feedback/notice.tsx";
 import { ZusPeriodsEditor } from "../forms/zus-periods-form.tsx";
@@ -145,7 +146,7 @@ const PeriodsOverview = ({ periods }: { readonly periods: ReadonlyArray<ZusPerio
 };
 
 export const ZusPeriodsCard = () => {
-  const result = useAtomValue(zusPeriods);
+  const result = useCachedAtomValue(zusPeriods);
   const refresh = useAtomRefresh(zusPeriods);
   const periods = Option.getOrUndefined(AsyncResult.value(result));
   const failure = accountingFailureMessage(result);

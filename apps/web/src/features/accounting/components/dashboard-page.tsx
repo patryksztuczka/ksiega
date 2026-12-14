@@ -1,4 +1,4 @@
-import { useAtomRefresh, useAtomValue } from "@effect/atom-react";
+import { useAtomRefresh } from "@effect/atom-react";
 import { revenueEntries, taxpayerProfile, taxYearSummary } from "@ksiega/client-runtime/accounting";
 import type { IsoDate } from "@ksiega/domain/accounting/money";
 import type { TaxYearSummary } from "@ksiega/domain/accounting/tax-summary";
@@ -24,6 +24,7 @@ import {
 } from "lucide-react";
 import { Link } from "react-router";
 
+import { useCachedAtomValue } from "../../../shared/data/use-cached-atom-value.ts";
 import { Notice } from "../../../shared/feedback/notice.tsx";
 import { useSelectedTaxYear } from "../api/selected-tax-year.ts";
 import {
@@ -186,9 +187,9 @@ export const DashboardPage = () => {
   const { year } = useSelectedTaxYear();
   const summaryAtom = taxYearSummary(year);
 
-  const summaryResult = useAtomValue(summaryAtom);
-  const entriesResult = useAtomValue(revenueEntries(year));
-  const profileResult = useAtomValue(taxpayerProfile);
+  const summaryResult = useCachedAtomValue(summaryAtom);
+  const entriesResult = useCachedAtomValue(revenueEntries(year));
+  const profileResult = useCachedAtomValue(taxpayerProfile);
   const refresh = useAtomRefresh(summaryAtom);
 
   const summary = Option.getOrUndefined(AsyncResult.value(summaryResult));
