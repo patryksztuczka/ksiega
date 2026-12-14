@@ -2,7 +2,7 @@
 
 ## Pierwsze kroki
 
-Po zalogowaniu otwórz zakładkę **Profil** i podaj NIP, imię, nazwisko, datę urodzenia i urząd skarbowy. Niżej ustawiasz status VAT, rozliczanie ryczałtu (miesięcznie lub kwartalnie), stopę składki wypadkowej i sposób liczenia składki zdrowotnej. Rodzaj składek ZUS ustawiasz na dole tej samej strony, w sekcji **Tytuły ubezpieczenia ZUS**.
+Po zalogowaniu otwórz zakładkę **Profil** i podaj NIP, imię, nazwisko, datę urodzenia i urząd skarbowy. Niżej wpisujesz dane firmy i rachunki bankowe na faktury oraz ustawiasz status VAT, rozliczanie ryczałtu (miesięcznie lub kwartalnie), stopę składki wypadkowej i sposób liczenia składki zdrowotnej. Rodzaj składek ZUS ustawiasz na dole tej samej strony, w sekcji **Tytuły ubezpieczenia ZUS**.
 
 Profil nie ma przycisku zapisu. Każda zmiana zapisuje się sama, a pasek na dole ekranu pokazuje **Zapisywanie…** i **Zapisano**.
 
@@ -10,7 +10,23 @@ Profil nie ma przycisku zapisu. Każda zmiana zapisuje się sama, a pasek na dol
 - Błędna wartość, na przykład NIP z dziewięcioma cyframi, nie trafia do profilu. Pasek pokazuje wtedy **Niezapisane** i nazwę pola do poprawienia, a **Pokaż** przenosi do tego pola. Do czasu poprawki obowiązuje ostatnia zapisana wersja profilu.
 - Jeśli zapis się nie uda, pasek zmienia kolor na czerwony. Kliknij **Spróbuj ponownie**.
 
-Kody PKD z wpisu w CEIDG wpisujesz w sekcji **Działalność**. Podaj jeden kod główny i do 100 pozostałych. Kod możesz wpisać jako `62.01.Z` albo `6201Z`. Każdy z pozostałych kodów zatwierdzasz klawiszem Enter albo przecinkiem, a całą listę możesz wkleić naraz.
+W sekcji **Działalność** wpisujesz dane z wpisu w CEIDG: nazwę firmy, adres i kody PKD.
+
+- **Nazwa firmy** i adres trafiają na faktury jako dane sprzedawcy. Jeśli zostawisz nazwę pustą, na fakturze będzie imię i nazwisko.
+- Adres podajesz w całości albo wcale: ulica z numerem, kod pocztowy i miejscowość. Kod pocztowy możesz wpisać jako `00-950` albo `00950`.
+- Podaj jeden główny kod PKD i do 100 pozostałych. Kod możesz wpisać jako `62.01.Z` albo `6201Z`. Każdy z pozostałych kodów zatwierdzasz klawiszem Enter albo przecinkiem, a całą listę możesz wkleić naraz.
+
+W sekcji **Rachunki bankowe** dodajesz rachunki, na które płacą klienci. Numer rachunku trafia na fakturę wystawioną w jego walucie.
+
+- **Dodaj rachunek** dodaje pusty rachunek w pierwszej wolnej walucie. Każda waluta może mieć jeden rachunek.
+- Numer wpisz jako 26 cyfr albo IBAN, ze spacjami lub bez. Aplikacja sprawdza sumę kontrolną i nie zapisze numeru z pomyłką.
+- Kod SWIFT/BIC i nazwa banku są opcjonalne. SWIFT podaj, jeśli płacą Ci klienci z zagranicy.
+- Dopóki nowy rachunek nie ma poprawnego numeru, profil się nie zapisuje. Wpisz numer albo usuń rachunek.
+
+Jeśli wyłączysz **Czynny podatnik VAT**, wybierz **Podstawę zwolnienia z VAT**. Trafia ona na każdą fakturę.
+
+- **Art. 113 ust. 1** wybierz, gdy Twoja sprzedaż nie przekracza 240 000 zł w roku.
+- **Art. 113 ust. 9** wybierz, gdy zacząłeś działalność w trakcie roku. Limit liczysz wtedy proporcjonalnie do pozostałych dni.
 
 ## Pulpit
 

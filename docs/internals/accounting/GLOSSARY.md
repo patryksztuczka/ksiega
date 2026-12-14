@@ -5,8 +5,24 @@ A sole proprietor's Polish lump-sum revenue register (ewidencja przychodów), ta
 ## Language
 
 **Taxpayer Profile**:
-The sole proprietor's statutory identification and tax regime settings used for lump-sum calculations and JPK_EWP(4) headers. See [Accounting](./accounting.md).
+The sole proprietor's statutory identification and tax regime settings used for lump-sum calculations and JPK_EWP(4) headers, together with the seller's details an invoice prints: the Business Name, the Business Address, the Bank Accounts and the VAT Exemption Basis. See [Accounting](./accounting.md).
 _Avoid_: Company, account, settings
+
+**Business Name**:
+The firm name under which the sole proprietor trades, as entered in CEIDG, printed as the seller on an invoice. When a Taxpayer Profile has none, the first and last name stand in.
+_Avoid_: Company name, trade name, brand
+
+**Business Address**:
+The address of the place of business, printed as the seller's address on an invoice.
+_Avoid_: Company address, home address, registered office
+
+**Bank Account**:
+An account the seller is paid into, printed on invoices issued in its currency. A Taxpayer Profile holds at most one Bank Account per currency.
+_Avoid_: Payment method, IBAN, wallet
+
+**VAT Exemption Basis**:
+The provision that frees a seller who is not an active VAT payer from VAT, written on every invoice: art. 113 ust. 1 of the VAT act (sales under the yearly limit) or art. 113 ust. 9 (a business started during the year).
+_Avoid_: VAT status, exemption reason, VAT rate
 
 **PKD Code**:
 A code of the Polish Classification of Activities (Polska Klasyfikacja Działalności) naming one kind of business activity, such as `62.01.Z`. A Taxpayer Profile carries one main PKD Code for the predominant activity and a list of other PKD Codes, as the CEIDG entry does.
