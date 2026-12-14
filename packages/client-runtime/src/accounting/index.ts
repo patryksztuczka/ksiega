@@ -14,6 +14,7 @@ export {
   createRevenueEntry,
   exportJpkEwp,
   fetchKsefInvoices,
+  followInvoice,
   importKsefInvoices,
   invoice,
   invoiceReview,

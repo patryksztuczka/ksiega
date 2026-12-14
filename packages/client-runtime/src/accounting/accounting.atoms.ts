@@ -1,6 +1,6 @@
 import { BuyerId } from "@ksiega/domain/accounting/buyer";
 import type { SaveBuyerInput } from "@ksiega/domain/accounting/buyer";
-import { InvoiceId } from "@ksiega/domain/accounting/invoice";
+import { Invoice, InvoiceId } from "@ksiega/domain/accounting/invoice";
 import type { InvoiceDraftContent } from "@ksiega/domain/accounting/invoice";
 import type { JpkEwpExportRequest } from "@ksiega/domain/accounting/jpk-ewp";
 import type {
@@ -17,8 +17,9 @@ import type {
 import type { TaxpayerProfileInput } from "@ksiega/domain/accounting/taxpayer-profile";
 import type { NewZusPayment, TaxYear, ZusPaymentId } from "@ksiega/domain/accounting/zus-payment";
 import type { ReplaceZusPeriodsInput } from "@ksiega/domain/accounting/zus-period";
-import { Crypto, Duration, Effect } from "effect";
-import { Atom } from "effect/reactivity";
+import { Crypto, Duration, Effect, Option, Schedule } from "effect";
+import { Base64Url } from "effect/encoding";
+import { AsyncResult, Atom, Reactivity } from "effect/reactivity";
 
 import { clientRuntime } from "../atom-runtime/index.ts";
 import { AccountingClient } from "./accounting-client.ts";
@@ -224,9 +225,52 @@ export const checkInvoice = Atom.family((id: InvoiceId) =>
   }),
 );
 
+const FOLLOW_UP = Schedule.spaced(Duration.seconds(2)).pipe(
+  Schedule.upTo({ times: 15 }),
+  Schedule.concat(Schedule.spaced(Duration.seconds(5)).pipe(Schedule.upTo({ times: 30 }))),
+  Schedule.concat(Schedule.spaced(Duration.seconds(15))),
+);
+
+const progressOf = (checked: Invoice): string =>
+  Invoice.match(checked, {
+    Draft: () => "Draft",
+    Sending: ({ lastFailure }) => `Sending ${lastFailure ?? ""}`,
+    Processing: ({ lastFailure }) => `Processing ${lastFailure ?? ""}`,
+    Accepted: () => "Accepted",
+  });
+
+const isOnItsWay = (checked: Invoice): boolean =>
+  Invoice.guards.Sending(checked) || Invoice.guards.Processing(checked);
+
+export const followInvoice = Atom.family((id: InvoiceId) =>
+  clientRuntime.atom((get) => {
+    const check = AccountingClient.use((client) => client.checkInvoice(id)).pipe(
+      Effect.tap((checked) => {
+        const shown = Option.map(AsyncResult.value(get.once(invoice(id))), progressOf);
+
+        return Option.contains(shown, progressOf(checked))
+          ? Effect.void
+          : Reactivity.invalidate(sentInvoiceKeys);
+      }),
+      Effect.map(isOnItsWay),
+      Effect.catchTag("AccountingUnavailableError", () => Effect.succeed(true)),
+    );
+
+    return Effect.repeat(check, { schedule: FOLLOW_UP, while: (onItsWay) => onItsWay });
+  }),
+);
+
 export const invoiceXml = Atom.family((id: InvoiceId) =>
   clientRuntime
-    .atom(AccountingClient.use((client) => client.getInvoiceXml(id)))
+    .atom(
+      Effect.gen(function* () {
+        const { fileName, xml } = yield* AccountingClient.use((client) => client.getInvoiceXml(id));
+        const bytes = new TextEncoder().encode(xml);
+        const digest = yield* Effect.orDie(webCrypto.digest("SHA-256", bytes));
+
+        return { fileName, bytes, sha256Base64Url: Base64Url.encode(digest) };
+      }),
+    )
     .pipe(Atom.withReactivity(invoiceKeys)),
 );
 
