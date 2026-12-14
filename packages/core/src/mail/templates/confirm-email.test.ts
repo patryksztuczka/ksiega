@@ -30,7 +30,7 @@ describe("confirmEmail", () => {
     const mail = confirmEmail(data);
 
     expect(mail.html).toContain('href="https://app.example.com"');
-    expect(mail.html).toContain("ksiega");
+    expect(mail.html).toContain('>tax<span style="color:#f4660f;">OS</span></a>');
   });
 
   it("escapes what the user typed", () => {

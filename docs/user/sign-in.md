@@ -1,6 +1,6 @@
 # Signing in
 
-You need an account to access your records in ksiega. Sign in with an email and a password, or with GitHub or Google when configured.
+You need an account to access your records in taxOS. Sign in with an email and a password, or with GitHub or Google when configured.
 
 ## Create an account
 

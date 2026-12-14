@@ -51,7 +51,7 @@ export const layout = (appUrl: string, content: LayoutContent) => {
 <tr><td align="center" style="padding:48px 16px;">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:520px;">
 <tr><td style="padding:0 0 40px;">
-<a href="${homeUrl}" style="font-family:${FONT};font-size:22px;line-height:26px;font-weight:700;color:#141414;text-decoration:none;">ksiega<span style="color:#e8611a;">.</span></a>
+<a href="${homeUrl}" style="font-family:${FONT};font-size:22px;line-height:26px;font-weight:700;color:#141414;text-decoration:none;">tax<span style="color:#f4660f;">OS</span></a>
 </td></tr>
 <tr><td style="font-family:${FONT};font-size:26px;line-height:32px;font-weight:700;color:#141414;padding:0 0 16px;">${escapeHtml(content.headline)}</td></tr>
 <tr><td style="font-family:${FONT};font-size:15px;line-height:24px;color:#3a3a3a;padding:0 0 28px;">${content.bodyHtml}</td></tr>
