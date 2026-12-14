@@ -84,8 +84,12 @@ describe("KsefImportPage", () => {
 
     renderPage(imported);
 
-    expect(await screen.findByText("Połączono")).toBeInTheDocument();
+    await user.click(await screen.findByRole("button", { name: "KSeF połączony" }));
+
+    expect(screen.getByText("Połączono")).toBeInTheDocument();
     expect(screen.getByText("••••9f2c")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Zamknij ustawienia KSeF" }));
 
     await user.click(screen.getByRole("button", { name: "Pobierz faktury z KSeF" }));
 
@@ -103,7 +107,8 @@ describe("KsefImportPage", () => {
 
     const picked = screen.getByText("FV/2026/01/002").closest("tr");
 
-    await user.selectOptions(within(picked!).getByRole("combobox"), "8.5");
+    await user.click(within(picked!).getByRole("combobox"));
+    await user.click(await screen.findByRole("option", { name: "8,5%" }));
     await user.click(screen.getByRole("button", { name: "Zaksięguj wybrane (1)" }));
 
     expect(await screen.findByText(/Zaksięgowano 0 wpis/)).toBeInTheDocument();
