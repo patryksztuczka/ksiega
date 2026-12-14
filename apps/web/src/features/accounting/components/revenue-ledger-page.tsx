@@ -286,7 +286,7 @@ export const RevenueLedgerPage = () => {
                     Nowy wpis
                   </Button>
                   <Button asChild variant="secondary">
-                    <Link to={`/ksef?rok=${String(year)}`}>Importuj z KSeF</Link>
+                    <Link to={`/faktury/import?rok=${String(year)}`}>Importuj z KSeF</Link>
                   </Button>
                 </>
               }

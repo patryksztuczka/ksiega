@@ -9,12 +9,12 @@ import {
 } from "@ksiega/ui/components/dropdown-menu";
 import {
   BookOpenTextIcon,
-  CloudDownloadIcon,
   CodeXmlIcon,
   FileCode2Icon,
   LandmarkIcon,
   LayoutGridIcon,
   LogOutIcon,
+  ReceiptTextIcon,
   UserRoundCogIcon,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
@@ -34,7 +34,7 @@ const NAV_ITEMS: ReadonlyArray<{
   { to: "/pulpit", icon: LayoutGridIcon, label: () => m.nav_dashboard() },
   { to: "/ewidencja", icon: BookOpenTextIcon, label: () => m.nav_ledger() },
   { to: "/podatki", icon: LandmarkIcon, label: () => m.nav_taxes() },
-  { to: "/ksef", icon: CloudDownloadIcon, label: () => m.nav_ksef() },
+  { to: "/faktury", icon: ReceiptTextIcon, label: () => m.nav_invoices() },
   { to: "/jpk", icon: FileCode2Icon, label: () => m.nav_jpk() },
   { to: "/profil", icon: UserRoundCogIcon, label: () => m.nav_profile() },
 ];

@@ -28,7 +28,13 @@ export const privateRoutes: Array<RouteObject> = [
   { path: "pulpit", element: <DashboardPage /> },
   { path: "ewidencja", element: <RevenueLedgerPage /> },
   { path: "podatki", element: <TaxesAndZusPage /> },
-  { path: "ksef", element: <KsefImportPage /> },
+  {
+    path: "faktury",
+    children: [
+      { index: true, loader: () => redirect("/faktury/import") },
+      { path: "import", element: <KsefImportPage /> },
+    ],
+  },
   { path: "jpk", element: <JpkExportPage /> },
   { path: "profil", element: <TaxpayerProfilePage /> },
   {

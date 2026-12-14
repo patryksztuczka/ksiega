@@ -66,8 +66,8 @@ const renderPage = (imported: Array<ImportKsefInvoicesInput>) => {
     Layer.mock(McpClientDirectory, {}),
   );
 
-  const router = createMemoryRouter([{ path: "/ksef", element: <KsefImportPage /> }], {
-    initialEntries: ["/ksef?rok=2026"],
+  const router = createMemoryRouter([{ path: "/faktury/import", element: <KsefImportPage /> }], {
+    initialEntries: ["/faktury/import?rok=2026"],
   });
 
   render(

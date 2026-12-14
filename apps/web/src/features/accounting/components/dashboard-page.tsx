@@ -265,7 +265,7 @@ export const DashboardPage = () => {
                   </Link>
                 </Button>
                 <Button asChild size="lg" variant="secondary">
-                  <Link to={`/ksef${yearQuery}`}>
+                  <Link to={`/faktury/import${yearQuery}`}>
                     <CloudDownloadIcon aria-hidden="true" />
                     Import z KSeF
                   </Link>
