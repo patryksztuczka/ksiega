@@ -11,7 +11,7 @@ import type {
   KsefNumber,
 } from "@ksiega/domain/accounting/revenue-entry";
 import type { Nip } from "@ksiega/domain/accounting/taxpayer-profile";
-import { Context } from "effect";
+import { Context, Data } from "effect";
 import type { Effect, Redacted } from "effect";
 
 export interface KsefRemoteInvoice {
@@ -42,10 +42,24 @@ export interface FetchSalesInvoicesRequest {
   readonly dateTo: IsoDate;
 }
 
+export type KsefSubmitOutcome = Data.TaggedEnum<{
+  Taken: { readonly sessionReference: string; readonly invoiceReference: string };
+  Refused: { readonly reason: string };
+  Unknown: { readonly reason: string };
+}>;
+
+export const KsefSubmitOutcome = Data.taggedEnum<KsefSubmitOutcome>();
+
+export interface SubmitInvoiceRequest {
+  readonly credentials: KsefCredentials;
+  readonly xml: string;
+}
+
 export interface KsefGatewayApi {
   readonly fetchSalesInvoices: (
     request: FetchSalesInvoicesRequest,
   ) => Effect.Effect<ReadonlyArray<KsefRemoteInvoice>, KsefAuthenticationError | KsefApiError>;
+  readonly submitInvoice: (request: SubmitInvoiceRequest) => Effect.Effect<KsefSubmitOutcome>;
 }
 
 export class KsefGateway extends Context.Service<KsefGateway, KsefGatewayApi>()(

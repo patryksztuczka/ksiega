@@ -46,6 +46,8 @@ export type KsefHttpFailure =
 const MISSING_PERMISSIONS_ADVICE =
   "Wygeneruj w KSeF nowy token z uprawnieniami do odczytu i do wystawiania faktur (InvoiceRead, InvoiceWrite) i zapisz go w zakładce KSeF.";
 
+export const sentence = (text: string): string => (/[.!?]$/u.test(text) ? text : `${text}.`);
+
 const describeError = (
   code: number | undefined,
   description: string | null | undefined,
@@ -94,6 +96,12 @@ const describeWithoutStatus = (cause: KsefHttpFailure): string => {
 
   return "KSeF zwrócił odpowiedź, której nie da się odczytać.";
 };
+
+export const httpStatusOf = (cause: KsefHttpFailure): Option.Option<number> =>
+  Predicate.isTagged(cause, "HttpClientError") &&
+  Predicate.isTagged(cause.reason, "StatusCodeError")
+    ? Option.some(cause.reason.response.status)
+    : Option.none();
 
 export const describeHttpFailure = (
   prefix: string,
