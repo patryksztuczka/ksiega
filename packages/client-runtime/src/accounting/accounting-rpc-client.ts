@@ -105,6 +105,17 @@ export const AccountingRpcClientLayer = Layer.effect(
           Effect.map(({ review }) => review),
           Effect.catchTags(catchTransport),
         ),
+      sendInvoice: (id, revision) =>
+        client.sendInvoice({ id, revision }).pipe(
+          Effect.map(({ invoice }) => invoice),
+          Effect.catchTags(catchTransport),
+        ),
+      checkInvoice: (id) =>
+        client.checkInvoice({ id }).pipe(
+          Effect.map(({ invoice }) => invoice),
+          Effect.catchTags(catchTransport),
+        ),
+      getInvoiceXml: (id) => client.getInvoiceXml({ id }).pipe(Effect.catchTags(catchTransport)),
     });
   }),
 ).pipe(Layer.provide(RpcProtocolLayer));

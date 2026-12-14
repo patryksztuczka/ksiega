@@ -10,6 +10,7 @@ export { AccountingRpcClientLayer } from "./accounting-rpc-client.ts";
 
 export {
   buyers,
+  checkInvoice,
   createRevenueEntry,
   exportJpkEwp,
   fetchKsefInvoices,
@@ -17,6 +18,7 @@ export {
   invoice,
   invoiceReview,
   invoices,
+  invoiceXml,
   ksefConnection,
   lookupNbpRate,
   recordZusPayment,
@@ -31,6 +33,7 @@ export {
   saveInvoiceDraft,
   saveKsefConnection,
   saveTaxpayerProfile,
+  sendInvoice,
   suggestedInvoiceNumber,
   taxpayerProfile,
   taxYearSummary,

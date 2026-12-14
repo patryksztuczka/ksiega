@@ -35,6 +35,8 @@ const invoiceKeys = ["invoices"];
 
 const buyerKeys = ["buyers"];
 
+const sentInvoiceKeys = [...invoiceKeys, ...buyerKeys, ...revenueKeys];
+
 export const taxpayerProfile = clientRuntime
   .atom(AccountingClient.use((client) => client.getTaxpayerProfile))
   .pipe(Atom.withReactivity(profileKeys));
@@ -187,6 +189,25 @@ export const removeInvoiceDraft = Atom.family((id: InvoiceId) =>
 export const invoiceReview = Atom.family((id: InvoiceId) =>
   clientRuntime
     .atom(AccountingClient.use((client) => client.reviewInvoice(id)))
+    .pipe(Atom.withReactivity(invoiceKeys)),
+);
+
+export const sendInvoice = Atom.family((id: InvoiceId) =>
+  clientRuntime.fn(
+    (revision: number) => AccountingClient.use((client) => client.sendInvoice(id, revision)),
+    { reactivityKeys: sentInvoiceKeys },
+  ),
+);
+
+export const checkInvoice = Atom.family((id: InvoiceId) =>
+  clientRuntime.fn(() => AccountingClient.use((client) => client.checkInvoice(id)), {
+    reactivityKeys: sentInvoiceKeys,
+  }),
+);
+
+export const invoiceXml = Atom.family((id: InvoiceId) =>
+  clientRuntime
+    .atom(AccountingClient.use((client) => client.getInvoiceXml(id)))
     .pipe(Atom.withReactivity(invoiceKeys)),
 );
 

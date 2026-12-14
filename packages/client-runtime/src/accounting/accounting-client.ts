@@ -1,7 +1,10 @@
 import type {
   BuyerNotFoundError,
+  InvoiceIncompleteError,
   InvoiceNotEditableError,
   InvoiceNotFoundError,
+  InvoiceNumberTakenError,
+  InvoiceRevisionMismatchError,
   JpkDateRangeInvalidError,
   JpkExportEmptyError,
   KsefApiError,
@@ -20,6 +23,7 @@ import type {
   InvoiceDraftContent,
   InvoiceId,
   InvoiceReview,
+  InvoiceXml,
 } from "@ksiega/domain/accounting/invoice";
 import type { JpkEwpExport, JpkEwpExportRequest } from "@ksiega/domain/accounting/jpk-ewp";
 import type {
@@ -159,6 +163,26 @@ export interface AccountingClientApi {
     | NbpRateUnavailableError
     | AccountingClientError
   >;
+  readonly sendInvoice: (
+    id: InvoiceId,
+    revision: number,
+  ) => Effect.Effect<
+    Invoice,
+    | InvoiceNotFoundError
+    | InvoiceIncompleteError
+    | InvoiceRevisionMismatchError
+    | InvoiceNumberTakenError
+    | TaxpayerProfileRequiredError
+    | KsefNotConfiguredError
+    | NbpRateUnavailableError
+    | AccountingClientError
+  >;
+  readonly checkInvoice: (
+    id: InvoiceId,
+  ) => Effect.Effect<Invoice, InvoiceNotFoundError | AccountingClientError>;
+  readonly getInvoiceXml: (
+    id: InvoiceId,
+  ) => Effect.Effect<InvoiceXml, InvoiceNotFoundError | AccountingClientError>;
 }
 
 export class AccountingClient extends Context.Service<AccountingClient, AccountingClientApi>()(
@@ -201,5 +225,8 @@ export const reportingSessionExpiry = (client: AccountingClientApi) =>
       saveInvoiceDraft: (id, content) => report(client.saveInvoiceDraft(id, content)),
       removeInvoiceDraft: (id) => report(client.removeInvoiceDraft(id)),
       reviewInvoice: (id) => report(client.reviewInvoice(id)),
+      sendInvoice: (id, revision) => report(client.sendInvoice(id, revision)),
+      checkInvoice: (id) => report(client.checkInvoice(id)),
+      getInvoiceXml: (id) => report(client.getInvoiceXml(id)),
     });
   });
