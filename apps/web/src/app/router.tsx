@@ -20,7 +20,7 @@ import {
   SignInPage,
   SignUpPage,
 } from "../features/auth/index.ts";
-import { InvoiceReviewPage } from "../features/invoices/index.ts";
+import { InvoicePage, InvoiceReviewPage, NewInvoicePage } from "../features/invoices/index.ts";
 import { AppLayout } from "./app-layout.tsx";
 import { NotFoundPage, RouteError } from "./route-error.tsx";
 import { SignedInLayout } from "./signed-in-layout.tsx";
@@ -33,7 +33,9 @@ export const privateRoutes: Array<RouteObject> = [
     path: "faktury",
     children: [
       { index: true, loader: () => redirect("/faktury/import") },
+      { path: "nowa", element: <NewInvoicePage /> },
       { path: "import", element: <KsefImportPage /> },
+      { path: ":invoiceId", element: <InvoicePage /> },
       { path: ":invoiceId/sprawdz", element: <InvoiceReviewPage /> },
     ],
   },
