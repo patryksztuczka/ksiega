@@ -35,6 +35,7 @@ export {
   saveTaxpayerProfile,
   sendInvoice,
   suggestedInvoiceNumber,
+  suggestInvoiceNumber,
   taxpayerProfile,
   taxYearSummary,
   updateRevenueEntry,

@@ -161,24 +161,31 @@ export const invoice = Atom.family((id: InvoiceId) =>
 );
 
 export const suggestedInvoiceNumber = Atom.family((issueDate: IsoDate) =>
-  clientRuntime.atom(AccountingClient.use((client) => client.suggestInvoiceNumber(issueDate))),
+  clientRuntime
+    .atom(AccountingClient.use((client) => client.suggestInvoiceNumber(issueDate)))
+    .pipe(Atom.withReactivity(invoiceKeys)),
+);
+
+export const suggestInvoiceNumber = clientRuntime.fn((issueDate: IsoDate) =>
+  AccountingClient.use((client) => client.suggestInvoiceNumber(issueDate)),
 );
 
 interface SaveInvoiceDraftRequest {
-  readonly id: InvoiceId;
   readonly content: InvoiceDraftContent;
   readonly delayMs: number;
 }
 
-export const saveInvoiceDraft = clientRuntime
-  .fn(
-    ({ id, content, delayMs }: SaveInvoiceDraftRequest) =>
-      Effect.sleep(Duration.millis(delayMs)).pipe(
-        Effect.andThen(AccountingClient.use((client) => client.saveInvoiceDraft(id, content))),
-      ),
-    { reactivityKeys: invoiceKeys },
-  )
-  .pipe(Atom.keepAlive);
+export const saveInvoiceDraft = Atom.family((id: InvoiceId) =>
+  clientRuntime
+    .fn(
+      ({ content, delayMs }: SaveInvoiceDraftRequest) =>
+        Effect.sleep(Duration.millis(delayMs)).pipe(
+          Effect.andThen(AccountingClient.use((client) => client.saveInvoiceDraft(id, content))),
+        ),
+      { reactivityKeys: invoiceKeys },
+    )
+    .pipe(Atom.keepAlive),
+);
 
 export const removeInvoiceDraft = Atom.family((id: InvoiceId) =>
   clientRuntime.fn(() => AccountingClient.use((client) => client.removeInvoiceDraft(id)), {
