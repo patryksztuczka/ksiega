@@ -357,11 +357,11 @@ export const SendInvoice = defineContract("sendInvoice", {
 export const CheckInvoice = defineContract("checkInvoice", {
   title: "Check an invoice's progress in KSeF",
   description:
-    "Move an Invoice that is on its way to KSeF one step forward: resume a sending that stopped, or ask KSeF for the result. On acceptance the Invoice gets its KSeF Number and, when its Revenue Booking is Planned, one Revenue Entry is booked. On rejection it becomes a Draft again with KSeF's reason. A failed call to KSeF leaves the Invoice where it was with lastFailure set. Does nothing to a Draft or an Accepted Invoice.",
+    "Move an Invoice that is on its way to KSeF one step forward. Calls KSeF and can submit the invoice again: for an Invoice in Sending, whose earlier attempt broke or has an unknown outcome, it sends the same stored FA(3) file once that attempt is two minutes old. For an Invoice in Processing it asks KSeF for the result. On acceptance the Invoice gets its KSeF Number and, when its Revenue Booking is Planned, one Revenue Entry is booked. On rejection it becomes a Draft again with KSeF's reason. A failed call to KSeF leaves the Invoice where it was with lastFailure set. Does nothing to a Draft or an Accepted Invoice.",
   input: Schema.Struct({ id: InvoiceId }),
   output: Schema.Struct({ invoice: Invoice }),
   failure: InvoiceNotFoundError,
-  annotations: { idempotent: true },
+  annotations: { openWorld: true, idempotent: true },
 });
 
 export const GetInvoiceXml = defineContract("getInvoiceXml", {
