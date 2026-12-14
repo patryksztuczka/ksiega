@@ -26,6 +26,8 @@
     "check:web-boot": "node scripts/web-boot.mjs",
     "check:jpk-xsd": "node scripts/validate-jpk.mjs --self-test",
     "jpk:validate": "node scripts/validate-jpk.mjs",
+    "check:fa-xsd": "node scripts/validate-fa.mjs --samples",
+    "fa:validate": "node scripts/validate-fa.mjs",
     "sources:fetch": "node scripts/fetch-sources.mjs",
     "dev:status": "node scripts/dev.mjs status",
     "browser": "agent-browser",

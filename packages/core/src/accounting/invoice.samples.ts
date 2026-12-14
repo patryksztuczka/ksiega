@@ -21,7 +21,7 @@ import {
   PostalCode,
   Street,
 } from "@ksiega/domain/accounting/postal-address";
-import { DocumentNumber } from "@ksiega/domain/accounting/revenue-entry";
+import { CounterpartyTaxId, DocumentNumber } from "@ksiega/domain/accounting/revenue-entry";
 import { TaxOfficeCode } from "@ksiega/domain/accounting/tax-offices";
 import {
   AccidentRateBps,
@@ -48,6 +48,11 @@ export const polishNip = (nip: string) =>
 export const euVat = (number: string) =>
   BuyerTaxIdentifier.cases.EuVat.make({ number: EuVatNumber.make(number) });
 
+export const foreignTaxId = (value: string) =>
+  BuyerTaxIdentifier.cases.Foreign.make({ value: CounterpartyTaxId.make(value) });
+
+export const noTaxId = BuyerTaxIdentifier.cases.None.make({});
+
 export const plnAccount = new BankAccount({
   currency: CurrencyCode.make("PLN"),
   accountNumber: BankAccountNumber.make("61109010140000071219812874"),
@@ -60,6 +65,13 @@ export const eurAccount = new BankAccount({
   accountNumber: BankAccountNumber.make("PL27114020040000300201355387"),
   swift: SwiftCode.make("BREXPLPWMBK"),
   bankName: null,
+});
+
+export const usdAccount = new BankAccount({
+  currency: CurrencyCode.make("USD"),
+  accountNumber: BankAccountNumber.make("27114020040000300201355387"),
+  swift: SwiftCode.make("BREXPLPWMBK"),
+  bankName: BankName.make("mBank S.A."),
 });
 
 export const sellerAddress = address("PL", "ul. Prosta 12/3", "00-950", "Warszawa");
