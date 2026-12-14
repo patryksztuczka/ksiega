@@ -34,6 +34,9 @@ const sha256Base64 = (bytes: Uint8Array<ArrayBuffer>): Effect.Effect<string, Kse
       }),
   }).pipe(Effect.map((digest) => bytesToBase64(new Uint8Array(digest))));
 
+export const invoiceHashOf = (xml: string): Effect.Effect<string, KsefEncryptionError> =>
+  sha256Base64(new TextEncoder().encode(xml));
+
 export const encryptInvoice = (
   certificateBase64: string,
   xml: string,

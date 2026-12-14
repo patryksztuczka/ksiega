@@ -12,7 +12,7 @@ import type {
 } from "@ksiega/domain/accounting/revenue-entry";
 import type { Nip } from "@ksiega/domain/accounting/taxpayer-profile";
 import { Context, Data } from "effect";
-import type { Effect, Redacted } from "effect";
+import type { Effect, Option, Redacted } from "effect";
 
 export interface KsefRemoteInvoice {
   readonly ksefNumber: KsefNumber;
@@ -70,6 +70,13 @@ export interface CheckSubmissionRequest {
   readonly invoiceReference: string;
 }
 
+export interface LocateInvoiceRequest {
+  readonly credentials: KsefCredentials;
+  readonly number: DocumentNumber;
+  readonly issueDate: IsoDate;
+  readonly xml: string;
+}
+
 export interface KsefGatewayApi {
   readonly fetchSalesInvoices: (
     request: FetchSalesInvoicesRequest,
@@ -78,6 +85,9 @@ export interface KsefGatewayApi {
   readonly checkSubmission: (
     request: CheckSubmissionRequest,
   ) => Effect.Effect<KsefSubmissionStatus, KsefAuthenticationError | KsefApiError>;
+  readonly locateInvoice: (
+    request: LocateInvoiceRequest,
+  ) => Effect.Effect<Option.Option<KsefNumber>, KsefAuthenticationError | KsefApiError>;
 }
 
 export class KsefGateway extends Context.Service<KsefGateway, KsefGatewayApi>()(

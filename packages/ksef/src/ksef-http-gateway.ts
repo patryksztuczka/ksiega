@@ -3,6 +3,7 @@ import type {
   CheckSubmissionRequest,
   KsefCredentials,
   KsefRemoteInvoice,
+  LocateInvoiceRequest,
   SubmitInvoiceRequest,
 } from "@ksiega/core/accounting";
 import { KsefApiError, KsefAuthenticationError } from "@ksiega/domain/accounting/accounting.errors";
@@ -29,13 +30,17 @@ import {
 import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
 
 import { parseFaInvoiceXml } from "./fa3-parser.ts";
-import { encryptInvoice } from "./invoice-encryption.ts";
+import { encryptInvoice, invoiceHashOf } from "./invoice-encryption.ts";
 import type { EncryptedInvoice } from "./invoice-encryption.ts";
 import { KsefAuthPendingError } from "./ksef-gateway.errors.ts";
 import type { KsefEncryptionError } from "./ksef-gateway.errors.ts";
 import { describeHttpFailure, httpStatusOf, sentence } from "./ksef-http-failure.ts";
 import type { KsefHttpFailure } from "./ksef-http-failure.ts";
-import { SessionInvoiceStatusResponse, submissionStatusOf } from "./submission-status.ts";
+import {
+  ksefNumberOf,
+  SessionInvoiceStatusResponse,
+  submissionStatusOf,
+} from "./submission-status.ts";
 import { encryptKsefTokenWithCertificate } from "./x509-spki.ts";
 
 const KSEF_BASE_URLS: Readonly<Record<KsefEnvironment, string>> = {
@@ -53,6 +58,8 @@ const PAGE_SIZE = 250;
 const QUERY_WINDOW_DAYS = 90;
 
 const SEND_INVOICE_TIMEOUT = Duration.seconds(30);
+
+const LOOKUP_PAGE_SIZE = 250;
 
 const FA3_FORM_CODE = { systemCode: "FA (3)", schemaVersion: "1-0E", value: "FA" };
 
@@ -125,6 +132,10 @@ const OpenOnlineSessionResponse = Schema.Struct({ referenceNumber: Schema.NonEmp
 
 const SendInvoiceResponse = Schema.Struct({ referenceNumber: Schema.NonEmptyString });
 
+const InvoiceLookupPageResponse = Schema.Struct({
+  invoices: Schema.Array(Schema.Struct({ ksefNumber: Schema.String, invoiceHash: Schema.String })),
+});
+
 const outcomeOfFailedSend = (cause: KsefHttpFailure): Effect.Effect<KsefSubmitOutcome> =>
   Option.exists(httpStatusOf(cause), (status) => status >= 400 && status < 500)
     ? Effect.map(describeHttpFailure("KSeF nie przyjął faktury", cause), (reason) =>
@@ -174,6 +185,17 @@ const queryWindows = (
   }
 
   return windows;
+};
+
+const lookupWindow = (issueDate: IsoDate, now: DateTime.Utc): Option.Option<QueryWindow> => {
+  const day = DateTime.makeUnsafe(`${issueDate}T00:00:00Z`);
+  const from = DateTime.subtract(day, { days: 1 });
+  const dayAfterEnd = DateTime.subtract(DateTime.add(day, { days: 2 }), { seconds: 1 });
+  const to = DateTime.isLessThan(now, dayAfterEnd) ? now : dayAfterEnd;
+
+  return DateTime.isLessThan(to, from)
+    ? Option.none()
+    : Option.some({ from: DateTime.formatIso(from), to: DateTime.formatIso(to) });
 };
 
 const symmetricKeyCertificate = (
@@ -665,6 +687,64 @@ export const KsefHttpGateway = {
               );
 
             return yield* Effect.fromResult(submissionStatusOf(response));
+          }),
+          locateInvoice: Effect.fn("KsefHttpGateway.locateInvoice")(function* (
+            request: LocateInvoiceRequest,
+          ) {
+            const window = lookupWindow(request.issueDate, yield* DateTime.now);
+
+            if (Option.isNone(window)) {
+              return Option.none();
+            }
+
+            const invoiceHash = yield* invoiceHashOf(request.xml).pipe(
+              Effect.mapError((error) => new KsefApiError({ reason: error.reason })),
+            );
+
+            const baseUrl = baseUrlOf(request.credentials);
+            const signIn = yield* authenticate(request.credentials);
+
+            const page = yield* http
+              .execute(
+                HttpClientRequest.post(
+                  `${baseUrl}/invoices/query/metadata?sortOrder=Asc&pageOffset=0&pageSize=${String(LOOKUP_PAGE_SIZE)}`,
+                ).pipe(
+                  HttpClientRequest.acceptJson,
+                  problemDetails,
+                  HttpClientRequest.bearerToken(Redacted.value(signIn.accessToken)),
+                  HttpClientRequest.bodyJsonUnsafe({
+                    subjectType: "Subject1",
+                    dateRange: {
+                      dateType: "Issue",
+                      from: window.value.from,
+                      to: window.value.to,
+                    },
+                    invoiceNumber: request.number,
+                  }),
+                ),
+              )
+              .pipe(
+                Effect.flatMap(HttpClientResponse.filterStatusOk),
+                Effect.flatMap(HttpClientResponse.schemaBodyJson(InvoiceLookupPageResponse)),
+                Effect.timeout(Duration.seconds(20)),
+                Effect.catch(apiFailure("Nie udało się wyszukać faktury w KSeF")),
+              );
+
+            const match = page.invoices.find((invoice) => invoice.invoiceHash === invoiceHash);
+
+            if (match === undefined) {
+              return Option.none();
+            }
+
+            return yield* Effect.fromOption(ksefNumberOf(match.ksefNumber)).pipe(
+              Effect.asSome,
+              Effect.mapError(
+                () =>
+                  new KsefApiError({
+                    reason: `KSeF zwrócił fakturę ${request.number} z niepoprawnym numerem KSeF.`,
+                  }),
+              ),
+            );
           }),
         });
       }),

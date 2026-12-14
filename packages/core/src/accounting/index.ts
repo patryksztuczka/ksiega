@@ -16,6 +16,7 @@ export {
   type KsefCredentials,
   type KsefGatewayApi,
   type KsefRemoteInvoice,
+  type LocateInvoiceRequest,
   type SubmitInvoiceRequest,
 } from "./ksef-gateway.ts";
 
