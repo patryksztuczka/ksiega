@@ -9,7 +9,9 @@ export {
 
 export {
   KsefGateway,
+  KsefSubmissionStatus,
   KsefSubmitOutcome,
+  type CheckSubmissionRequest,
   type FetchSalesInvoicesRequest,
   type KsefCredentials,
   type KsefGatewayApi,

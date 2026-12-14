@@ -43,7 +43,7 @@ export type KsefHttpFailure =
   | Schema.SchemaError
   | Cause.TimeoutError;
 
-const MISSING_PERMISSIONS_ADVICE =
+export const MISSING_PERMISSIONS_ADVICE =
   "Wygeneruj w KSeF nowy token z uprawnieniami do odczytu i do wystawiania faktur (InvoiceRead, InvoiceWrite) i zapisz go w zakładce KSeF.";
 
 export const sentence = (text: string): string => (/[.!?]$/u.test(text) ? text : `${text}.`);

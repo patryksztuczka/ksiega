@@ -1,5 +1,6 @@
 import { KsefGateway, KsefSubmitOutcome } from "@ksiega/core/accounting";
 import type {
+  CheckSubmissionRequest,
   KsefCredentials,
   KsefRemoteInvoice,
   SubmitInvoiceRequest,
@@ -34,6 +35,7 @@ import { KsefAuthPendingError } from "./ksef-gateway.errors.ts";
 import type { KsefEncryptionError } from "./ksef-gateway.errors.ts";
 import { describeHttpFailure, httpStatusOf, sentence } from "./ksef-http-failure.ts";
 import type { KsefHttpFailure } from "./ksef-http-failure.ts";
+import { SessionInvoiceStatusResponse, submissionStatusOf } from "./submission-status.ts";
 import { encryptKsefTokenWithCertificate } from "./x509-spki.ts";
 
 const KSEF_BASE_URLS: Readonly<Record<KsefEnvironment, string>> = {
@@ -638,6 +640,31 @@ export const KsefHttpGateway = {
                 Effect.succeed(KsefSubmitOutcome.Refused({ reason: error.reason })),
               onSuccess: (session) => Effect.tap(sendInvoice(session), () => closeSession(session)),
             });
+          }),
+          checkSubmission: Effect.fn("KsefHttpGateway.checkSubmission")(function* (
+            request: CheckSubmissionRequest,
+          ) {
+            const baseUrl = baseUrlOf(request.credentials);
+            const signIn = yield* authenticate(request.credentials);
+
+            const response = yield* http
+              .execute(
+                HttpClientRequest.get(
+                  `${baseUrl}/sessions/${encodeURIComponent(request.sessionReference)}/invoices/${encodeURIComponent(request.invoiceReference)}`,
+                ).pipe(
+                  HttpClientRequest.acceptJson,
+                  problemDetails,
+                  HttpClientRequest.bearerToken(Redacted.value(signIn.accessToken)),
+                ),
+              )
+              .pipe(
+                Effect.flatMap(HttpClientResponse.filterStatusOk),
+                Effect.flatMap(HttpClientResponse.schemaBodyJson(SessionInvoiceStatusResponse)),
+                Effect.timeout(Duration.seconds(15)),
+                Effect.catch(apiFailure("Nie udało się odczytać statusu faktury w KSeF")),
+              );
+
+            return yield* Effect.fromResult(submissionStatusOf(response));
           }),
         });
       }),

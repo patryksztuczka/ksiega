@@ -50,9 +50,24 @@ export type KsefSubmitOutcome = Data.TaggedEnum<{
 
 export const KsefSubmitOutcome = Data.taggedEnum<KsefSubmitOutcome>();
 
+export type KsefSubmissionStatus = Data.TaggedEnum<{
+  Processing: {};
+  Accepted: { readonly ksefNumber: KsefNumber };
+  Rejected: { readonly code: number; readonly reason: string };
+  Duplicate: { readonly originalKsefNumber: KsefNumber | null };
+}>;
+
+export const KsefSubmissionStatus = Data.taggedEnum<KsefSubmissionStatus>();
+
 export interface SubmitInvoiceRequest {
   readonly credentials: KsefCredentials;
   readonly xml: string;
+}
+
+export interface CheckSubmissionRequest {
+  readonly credentials: KsefCredentials;
+  readonly sessionReference: string;
+  readonly invoiceReference: string;
 }
 
 export interface KsefGatewayApi {
@@ -60,6 +75,9 @@ export interface KsefGatewayApi {
     request: FetchSalesInvoicesRequest,
   ) => Effect.Effect<ReadonlyArray<KsefRemoteInvoice>, KsefAuthenticationError | KsefApiError>;
   readonly submitInvoice: (request: SubmitInvoiceRequest) => Effect.Effect<KsefSubmitOutcome>;
+  readonly checkSubmission: (
+    request: CheckSubmissionRequest,
+  ) => Effect.Effect<KsefSubmissionStatus, KsefAuthenticationError | KsefApiError>;
 }
 
 export class KsefGateway extends Context.Service<KsefGateway, KsefGatewayApi>()(
