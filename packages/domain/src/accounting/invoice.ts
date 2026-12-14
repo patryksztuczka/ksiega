@@ -239,6 +239,10 @@ export const InvoiceReview = Schema.TaggedUnion({
 
 export type InvoiceReview = typeof InvoiceReview.Type;
 
+export const InvoiceXml = Schema.Struct({ fileName: Schema.String, xml: Schema.String });
+
+export type InvoiceXml = typeof InvoiceXml.Type;
+
 export interface InvoiceHeadline {
   readonly number: DocumentNumber | null;
   readonly buyerName: string | null;

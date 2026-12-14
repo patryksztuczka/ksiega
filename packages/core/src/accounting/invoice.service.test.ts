@@ -25,7 +25,10 @@ import { draftContent, sellerProfile } from "./invoice.samples.ts";
 import { InvoiceService } from "./invoice.service.ts";
 import { InvoiceStore } from "./invoice.store.ts";
 import { KsefConnectionStore } from "./ksef-connection.store.ts";
+import { KsefGateway } from "./ksef-gateway.ts";
 import { NbpRateProvider } from "./nbp-rate-provider.ts";
+import { RevenueEntryStore } from "./revenue-entry.store.ts";
+import { SecretCipher } from "./secret-cipher.ts";
 import { TaxpayerProfileStore } from "./taxpayer-profile.store.ts";
 
 const alice = UserId.make("user-alice");
@@ -173,6 +176,9 @@ const invoiceServiceWith = (options: {
   InvoiceService.layer.pipe(
     Layer.provide(AlicesInvoices),
     Layer.provide(NbpPublishesEuro),
+    Layer.provide(Layer.mock(RevenueEntryStore)({})),
+    Layer.provide(Layer.mock(SecretCipher)({ isConfigured: true })),
+    Layer.provide(Layer.mock(KsefGateway)({})),
     Layer.provide(
       Layer.mock(TaxpayerProfileStore)({
         findByOwner: () => Effect.succeed(Option.fromNullishOr(options.profile)),
