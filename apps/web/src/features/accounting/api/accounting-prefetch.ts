@@ -1,5 +1,7 @@
 import { useAtomMount } from "@effect/atom-react";
 import {
+  buyers,
+  invoices,
   ksefConnection,
   revenueEntries,
   taxpayerProfile,
@@ -16,6 +18,8 @@ export const useAccountingPrefetch = () => {
   useAtomMount(taxpayerProfile);
   useAtomMount(zusPeriods);
   useAtomMount(ksefConnection);
+  useAtomMount(buyers);
+  useAtomMount(invoices(year));
   useAtomMount(revenueEntries(year));
   useAtomMount(taxYearSummary(year));
   useAtomMount(zusPayments(year));

@@ -9,6 +9,7 @@ interface AutosaveIndicatorProps {
   readonly state: AutosaveIndicatorState;
   readonly blockedBy?: string | undefined;
   readonly failure?: string | undefined;
+  readonly className?: string | undefined;
   readonly onShowBlocked: () => void;
   readonly onRetry: () => void;
 }
@@ -70,13 +71,17 @@ export const AutosaveIndicator = ({
   state,
   blockedBy,
   failure,
+  className,
   onShowBlocked,
   onRetry,
 }: AutosaveIndicatorProps) => (
   <div
     role="status"
     aria-live="polite"
-    className="pointer-events-none fixed inset-x-0 bottom-5 z-40 flex justify-center px-4 print:hidden"
+    className={cn(
+      "pointer-events-none fixed inset-x-0 bottom-5 z-40 flex justify-center px-4 print:hidden",
+      className,
+    )}
   >
     {state === "saved" ? <SavedPill /> : undefined}
     {state === "idle" || state === "saved" ? undefined : (
