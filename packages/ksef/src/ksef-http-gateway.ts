@@ -3,9 +3,9 @@ import type { KsefRemoteInvoice } from "@ksiega/core/accounting";
 import { KsefApiError, KsefAuthenticationError } from "@ksiega/domain/accounting/accounting.errors";
 import type { KsefEnvironment } from "@ksiega/domain/accounting/ksef";
 import { CurrencyCode, Grosze, IsoDate } from "@ksiega/domain/accounting/money";
+import { CountryCode } from "@ksiega/domain/accounting/postal-address";
 import {
   CounterpartyTaxId,
-  CountryCode,
   DocumentNumber,
   KsefNumber,
 } from "@ksiega/domain/accounting/revenue-entry";

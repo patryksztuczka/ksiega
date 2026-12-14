@@ -4,9 +4,9 @@ import type {
 } from "@ksiega/domain/accounting/accounting.errors";
 import type { KsefEnvironment, KsefInvoiceLine } from "@ksiega/domain/accounting/ksef";
 import type { CurrencyCode, Grosze, IsoDate } from "@ksiega/domain/accounting/money";
+import type { CountryCode } from "@ksiega/domain/accounting/postal-address";
 import type {
   CounterpartyTaxId,
-  CountryCode,
   DocumentNumber,
   KsefNumber,
 } from "@ksiega/domain/accounting/revenue-entry";

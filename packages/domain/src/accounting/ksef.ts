@@ -1,9 +1,9 @@
 import { Schema } from "effect";
 
 import { CurrencyCode, ExchangeRateScaled, Grosze, IsoDate, LumpSumRate } from "./money.ts";
+import { CountryCode } from "./postal-address.ts";
 import {
   CounterpartyTaxId,
-  CountryCode,
   DocumentNumber,
   EntryNotes,
   ForeignCurrencyBasis,

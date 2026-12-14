@@ -1,6 +1,7 @@
 import { KsefInvoiceLine } from "@ksiega/domain/accounting/ksef";
 import { Grosze, IsoDate, parseDecimalToGrosze } from "@ksiega/domain/accounting/money";
-import { CounterpartyTaxId, CountryCode } from "@ksiega/domain/accounting/revenue-entry";
+import { CountryCode } from "@ksiega/domain/accounting/postal-address";
+import { CounterpartyTaxId } from "@ksiega/domain/accounting/revenue-entry";
 import { Option } from "effect";
 
 const decodeXmlEntities = (value: string): string =>

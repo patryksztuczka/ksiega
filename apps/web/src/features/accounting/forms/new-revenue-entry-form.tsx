@@ -10,9 +10,9 @@ import {
   parseDecimalToRateScaled,
 } from "@ksiega/domain/accounting/money";
 import type { LumpSumRate } from "@ksiega/domain/accounting/money";
+import { CountryCode } from "@ksiega/domain/accounting/postal-address";
 import {
   CounterpartyTaxId,
-  CountryCode,
   DocumentNumber,
   EntryNotes,
   ForeignCurrencyBasis,

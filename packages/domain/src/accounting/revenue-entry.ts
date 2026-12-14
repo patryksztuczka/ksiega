@@ -1,6 +1,7 @@
 import { Schema } from "effect";
 
 import { CurrencyCode, ExchangeRateScaled, Grosze, IsoDate, LumpSumRate } from "./money.ts";
+import { CountryCode } from "./postal-address.ts";
 
 export const RevenueEntryId = Schema.String.check(Schema.isUUID()).pipe(
   Schema.brand("RevenueEntryId"),
@@ -23,12 +24,6 @@ export const KsefNumber = Schema.Trimmed.check(Schema.isPattern(KSEF_NUMBER_PATT
 );
 
 export type KsefNumber = typeof KsefNumber.Type;
-
-export const CountryCode = Schema.Trimmed.check(Schema.isPattern(/^[A-Z]{2}$/)).pipe(
-  Schema.brand("CountryCode"),
-);
-
-export type CountryCode = typeof CountryCode.Type;
 
 export const CounterpartyTaxId = Schema.Trimmed.check(
   Schema.isNonEmpty(),
