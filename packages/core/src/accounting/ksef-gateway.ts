@@ -30,10 +30,14 @@ export interface KsefRemoteInvoice {
   readonly lines: ReadonlyArray<KsefInvoiceLine>;
 }
 
-export interface FetchSalesInvoicesRequest {
+export interface KsefCredentials {
   readonly environment: KsefEnvironment;
   readonly nip: Nip;
   readonly token: Redacted.Redacted;
+}
+
+export interface FetchSalesInvoicesRequest {
+  readonly credentials: KsefCredentials;
   readonly dateFrom: IsoDate;
   readonly dateTo: IsoDate;
 }

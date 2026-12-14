@@ -10,6 +10,7 @@ export {
 export {
   KsefGateway,
   type FetchSalesInvoicesRequest,
+  type KsefCredentials,
   type KsefGatewayApi,
   type KsefRemoteInvoice,
 } from "./ksef-gateway.ts";

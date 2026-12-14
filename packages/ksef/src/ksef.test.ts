@@ -397,9 +397,11 @@ describe("KsefHttpGateway", () => {
 
         const invoices = yield* KsefGateway.use((gateway) =>
           gateway.fetchSalesInvoices({
-            environment: "test",
-            nip: Nip.make("5261040828"),
-            token: Redacted.make("sample-ksef-token"),
+            credentials: {
+              environment: "test",
+              nip: Nip.make("5261040828"),
+              token: Redacted.make("sample-ksef-token"),
+            },
             dateFrom: IsoDate.make("2026-01-01"),
             dateTo: IsoDate.make("2026-12-31"),
           }),
@@ -448,9 +450,11 @@ describe("KsefHttpGateway", () => {
 
       const failure = yield* KsefGateway.use((gateway) =>
         gateway.fetchSalesInvoices({
-          environment: "test",
-          nip: Nip.make("5261040828"),
-          token: Redacted.make("sample-ksef-token"),
+          credentials: {
+            environment: "test",
+            nip: Nip.make("5261040828"),
+            token: Redacted.make("sample-ksef-token"),
+          },
           dateFrom: IsoDate.make("2026-01-01"),
           dateTo: IsoDate.make("2026-01-31"),
         }),

@@ -1,5 +1,5 @@
 import { KsefGateway } from "@ksiega/core/accounting";
-import type { KsefRemoteInvoice } from "@ksiega/core/accounting";
+import type { KsefCredentials, KsefRemoteInvoice } from "@ksiega/core/accounting";
 import { KsefApiError, KsefAuthenticationError } from "@ksiega/domain/accounting/accounting.errors";
 import type { KsefEnvironment } from "@ksiega/domain/accounting/ksef";
 import { CurrencyCode, Grosze, IsoDate } from "@ksiega/domain/accounting/money";
@@ -243,12 +243,15 @@ export const KsefHttpGateway = {
         const http = yield* HttpClient.HttpClient;
         const baseUrls = options.baseUrls ?? KSEF_BASE_URLS;
 
+        const baseUrlOf = (credentials: KsefCredentials): string =>
+          baseUrls[credentials.environment].replace(/\/$/u, "");
+
         const authenticate = (
-          baseUrl: string,
-          nip: string,
-          token: Redacted.Redacted,
+          credentials: KsefCredentials,
         ): Effect.Effect<Redacted.Redacted, KsefAuthenticationError> =>
           Effect.gen(function* () {
+            const baseUrl = baseUrlOf(credentials);
+
             const certificates = yield* http
               .execute(
                 HttpClientRequest.get(`${baseUrl}/security/public-key-certificates`).pipe(
@@ -291,7 +294,7 @@ export const KsefHttpGateway = {
 
             const encryptedToken = yield* encryptKsefTokenWithCertificate(
               tokenCert.certificate,
-              Redacted.value(token),
+              Redacted.value(credentials.token),
               challenge.timestampMs,
             );
 
@@ -301,7 +304,7 @@ export const KsefHttpGateway = {
                   HttpClientRequest.acceptJson,
                   HttpClientRequest.bodyJsonUnsafe({
                     challenge: challenge.challenge,
-                    contextIdentifier: { type: "Nip", value: nip },
+                    contextIdentifier: { type: "Nip", value: credentials.nip },
                     encryptedToken,
                   }),
                 ),
@@ -389,8 +392,8 @@ export const KsefHttpGateway = {
         return KsefGateway.of({
           fetchSalesInvoices: (request) =>
             Effect.gen(function* () {
-              const baseUrl = baseUrls[request.environment].replace(/\/$/u, "");
-              const accessToken = yield* authenticate(baseUrl, request.nip, request.token);
+              const baseUrl = baseUrlOf(request.credentials);
+              const accessToken = yield* authenticate(request.credentials);
               const collected: Array<typeof InvoiceMetadataItem.Type> = [];
               const windows = queryWindows(request.dateFrom, request.dateTo, yield* DateTime.now);
 
