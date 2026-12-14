@@ -237,6 +237,26 @@ export const formOfInvoiceDraft = (
   paidOn: content.paidOn ?? "",
 });
 
+export const similarInvoiceForm = (source: InvoiceDraftContent, fresh: NewInvoice): InvoiceForm => {
+  const { currency, lumpSumRate, vat, buyerId, buyer, items, paymentDue } = formOfInvoiceDraft(
+    source,
+    fresh.lumpSumRate,
+  );
+
+  const blank = newInvoiceForm(fresh);
+
+  return {
+    ...blank,
+    currency,
+    lumpSumRate,
+    vat,
+    buyerId,
+    buyer,
+    items,
+    paymentDue: PaymentDue.guards.InDays(paymentDue) ? paymentDue : blank.paymentDue,
+  };
+};
+
 export const numberTextOf = (entry: InvoiceNumberEntry): string =>
   InvoiceNumberEntry.match(entry, {
     Suggested: ({ number }) => number ?? "",

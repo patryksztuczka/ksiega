@@ -1,7 +1,7 @@
 import { BuyerId, BuyerName, EuVatNumber } from "@ksiega/domain/accounting/buyer";
 import { BuyerTaxIdentifier } from "@ksiega/domain/accounting/buyer";
 import type { InvoiceBuyerDraft, InvoiceDraftContent } from "@ksiega/domain/accounting/invoice";
-import { IsoDate } from "@ksiega/domain/accounting/money";
+import { CurrencyCode, IsoDate } from "@ksiega/domain/accounting/money";
 import {
   City,
   CountryCode,
@@ -29,6 +29,7 @@ import {
   paymentDueDateOf,
   removeInvoiceItem,
   resolveInvoiceForm,
+  similarInvoiceForm,
   suggestedNumberArrival,
   suggestedNumberFailure,
   totalMinorOf,
@@ -409,6 +410,56 @@ describe("reopening a draft", () => {
     expect(formOfInvoiceDraft({ ...contentOf({}), lumpSumRate: null }, "8.5").lumpSumRate).toBe(
       "8.5",
     );
+  });
+});
+
+describe("an invoice similar to an earlier one", () => {
+  const earlier = contentOf({
+    issueDate: "2026-11-02",
+    saleDate: "2026-10-31",
+    paymentDue: PaymentDue.cases.InDays.make({ days: 30 }),
+    currency: CurrencyCode.make("EUR"),
+    lumpSumRate: "8.5",
+    vat: VatChoice.cases.Chosen.make({ treatment: "outside_eu" }),
+    buyerId: BuyerId.make("3c4d5e6f-7a8b-4c9d-8e0f-1a2b3c4d5e6f"),
+    buyer: germanBuyer,
+    items: [item({}), item({ key: 1, name: "Warsztat", quantity: "2,5", unit: "dzień" })],
+    notes: "Zamówienie 2026/10",
+    paidOn: "2026-11-05",
+  });
+
+  const similar = similarInvoiceForm(earlier, { today: "2026-12-14", lumpSumRate: "12" });
+
+  it("keeps the buyer, the lines, the currency, the rate and the VAT treatment", () => {
+    expect(resolveInvoiceForm(similar).content).toMatchObject({
+      buyerId: earlier.buyerId,
+      buyer: germanBuyer,
+      items: earlier.items,
+      currency: "EUR",
+      lumpSumRate: "8.5",
+      vatTreatment: "outside_eu",
+    });
+  });
+
+  it("is dated today, due as many days later, and waits for a new number", () => {
+    expect(awaitsSuggestedNumber(similar)).toBe(true);
+    expect(resolveInvoiceForm(similar).content).toMatchObject({
+      number: null,
+      issueDate: "2026-12-14",
+      saleDate: "2026-12-14",
+      paymentDueDate: "2027-01-13",
+      notes: null,
+      paidOn: null,
+    });
+  });
+
+  it("falls back to fourteen days when the earlier due date was not a preset", () => {
+    const odd = similarInvoiceForm(
+      { ...earlier, paymentDueDate: IsoDate.make("2026-11-20") },
+      { today: "2026-12-14", lumpSumRate: "12" },
+    );
+
+    expect(paymentDueDateOf(odd)).toBe("2026-12-28");
   });
 });
 
