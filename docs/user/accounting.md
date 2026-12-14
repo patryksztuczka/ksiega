@@ -1,4 +1,4 @@
-# Księgowość (Ewidencja przychodów, Ryczałt, ZUS, KSeF i JPK_EWP)
+# Księgowość (Ewidencja przychodów, Ryczałt, ZUS, Faktury, KSeF i JPK_EWP)
 
 ## Pierwsze kroki
 
@@ -75,9 +75,43 @@ Zakładka **Ryczałt i ZUS** wylicza miesięczne lub kwartalne zaliczki na rycza
 - Widok **Wpłaty ZUS** pokazuje zaksięgowane przelewy. Usunięcie wpłaty wymaga potwierdzenia.
 - Pasek postępu zdrowotnej pilnuje progów 60 000 zł i 300 000 zł oraz wylicza prognozowaną dopłatę roczną.
 
+## Faktury
+
+W zakładce **Faktury** przygotowujesz faktury sprzedaży. Na razie faktura kończy się na sprawdzeniu. Zobaczysz gotowy dokument, ale jeszcze go stąd nie wyślesz do KSeF.
+
+Fakturę wystawisz, gdy w profilu masz wyłączone **Czynny podatnik VAT**, wpisany adres działalności i rachunek w walucie faktury. Jeśli czegoś brakuje, lista faktur i formularz mówią o tym od razu.
+
+Kliknij **Wystaw fakturę**. Formularz otwiera się z kolejnym numerem, dzisiejszą datą wystawienia i sprzedaży, terminem płatności 14 dni, walutą PLN i stawką ryczałtu z profilu.
+
+- **Nabywca.** Wybierz zapisanego albo dodaj nowego. Najpierw wskaż, czym się identyfikuje: NIP, numer VAT UE, inny numer zagraniczny albo brak numeru (osoba prywatna). Dane wpisujesz ręcznie, aplikacja nie pobiera ich z rejestrów. **Zapisz na przyszłość** dodaje nabywcę do listy.
+- **Za co.** Każda pozycja ma nazwę, ilość z jednostką i cenę. Ilość może mieć do trzech miejsc po przecinku, na przykład `2,5`. Wartość i sumę aplikacja liczy sama.
+- **VAT.** Aplikacja dobiera rozliczenie do nabywcy: sprzedaż zwolniona w Polsce, odwrotne obciążenie dla firmy z UE albo usługa poza UE. **Zmień** pozwala wybrać inaczej. Sprzedaż za granicę potwierdź z księgową lub księgowym.
+- **Daty i płatność.** Termin ustawiasz jako 7, 14 lub 30 dni albo konkretną datę. Rachunek pochodzi z profilu i zależy od waluty faktury.
+- **Więcej.** Tu zmienisz walutę i stawkę ryczałtu, dopiszesz uwagi i zaznaczysz, że faktura jest już zapłacona.
+
+Numer możesz zmienić linkiem **zmień** pod tytułem. Jeśli zmienisz datę wystawienia, a numeru nie ruszałeś, aplikacja zaproponuje nowy.
+
+### Wersje robocze
+
+Faktura zapisuje się sama od pierwszej zmiany, bez przycisku zapisu. Możesz zamknąć formularz w dowolnej chwili i wrócić do niego z listy **Wersje robocze**. Otwarcie formularza bez żadnej zmiany niczego nie zapisuje.
+
+- Wartość, której aplikacja nie rozumie, na przykład cena wpisana słownie, nie trafia do wersji roboczej. Błąd pojawia się przy polu, a reszta faktury zapisuje się normalnie.
+- Wersja robocza trzyma własną kopię danych nabywcy. Gdy poprawisz zapisanego nabywcę, wybierz go w fakturze jeszcze raz, żeby zobaczyć zmianę.
+- **Usuń wersję roboczą** usuwa ją na dobre, po potwierdzeniu. Znajdziesz to na liście i na dole formularza.
+
+### Sprawdzenie faktury
+
+**Sprawdź fakturę** pokazuje dokument tak, jak będzie wyglądał po wystawieniu, razem z podstawą zwolnienia z VAT, terminem i rachunkiem. Pod dokumentem przeczytasz, z jaką datą, stawką i kwotą przychód trafi do ewidencji oraz czy KSeF jest połączony. Dla faktury w walucie obcej zobaczysz też kurs NBP użyty do przeliczenia.
+
+Jeśli faktura nie jest gotowa, zamiast dokumentu dostajesz listę braków. Każdy punkt przenosi do pola, które trzeba uzupełnić, albo do profilu.
+
+### Zapisani nabywcy
+
+Listę nabywców otwierasz z faktury, przyciskiem **Wybierz nabywcę** albo **Zmień**. Możesz w niej szukać po nazwie i numerze, poprawić dane nabywcy i usunąć go z listy. Zmiana i usunięcie nie dotyczą wystawionych faktur, bo każda ma własną kopię danych nabywcy.
+
 ## Import faktur z KSeF 2.0
 
-W zakładce **KSeF** kliknij **Połącz z KSeF**, wybierz środowisko (testowe, demo lub produkcja) i wklej token z Aplikacji Podatnika KSeF 2.0 z uprawnieniem `InvoiceRead`. Potem wybierz zakres dat i pobierz faktury. Po pobraniu faktur sprzedażowych przypisz stawki ryczałtu i zaksięguj wybrane wiersze. Nowe faktury są zaznaczone od razu, a pasek pod listą pokazuje ich liczbę i sumę. Faktury już obecne w ewidencji są pomijane automatycznie.
+W zakładce **Faktury** kliknij **Importuj z KSeF**, a potem **Połącz z KSeF**, wybierz środowisko (testowe, demo lub produkcja) i wklej token z Aplikacji Podatnika KSeF 2.0 z uprawnieniem `InvoiceRead`. Potem wybierz zakres dat i pobierz faktury. Po pobraniu faktur sprzedażowych przypisz stawki ryczałtu i zaksięguj wybrane wiersze. Nowe faktury są zaznaczone od razu, a pasek pod listą pokazuje ich liczbę i sumę. Faktury już obecne w ewidencji są pomijane automatycznie.
 
 Ustawienia połączenia otwiera przycisk **KSeF połączony** obok wyboru roku. Tam zmienisz zapisany token, a **Usuń token** wyłącza import do czasu zapisania nowego.
 
