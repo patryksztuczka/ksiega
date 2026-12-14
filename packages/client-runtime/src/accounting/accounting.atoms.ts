@@ -160,12 +160,6 @@ export const invoice = Atom.family((id: InvoiceId) =>
     .pipe(Atom.withReactivity(invoiceKeys)),
 );
 
-export const suggestedInvoiceNumber = Atom.family((issueDate: IsoDate) =>
-  clientRuntime
-    .atom(AccountingClient.use((client) => client.suggestInvoiceNumber(issueDate)))
-    .pipe(Atom.withReactivity(invoiceKeys)),
-);
-
 export const suggestInvoiceNumber = clientRuntime.fn((issueDate: IsoDate) =>
   AccountingClient.use((client) => client.suggestInvoiceNumber(issueDate)),
 );

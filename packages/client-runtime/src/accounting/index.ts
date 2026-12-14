@@ -34,7 +34,6 @@ export {
   saveKsefConnection,
   saveTaxpayerProfile,
   sendInvoice,
-  suggestedInvoiceNumber,
   suggestInvoiceNumber,
   taxpayerProfile,
   taxYearSummary,
