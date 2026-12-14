@@ -122,14 +122,14 @@ const Calendar = ({ value, today, min, max, footer, onPick }: CalendarProps) => 
       </div>
 
       {pickingMonth ? (
-        <div className="grid grid-cols-3 gap-1.5">
+        <div className="grid h-[17rem] grid-cols-3 grid-rows-4 gap-1.5">
           {MONTH_INDEXES.map((month) => (
             <button
               key={month}
               type="button"
               aria-pressed={month === view.month}
               className={cn(
-                "h-11 cursor-pointer rounded-xl text-sm font-medium capitalize transition-colors outline-none hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/40",
+                "cursor-pointer rounded-xl text-sm font-medium capitalize transition-colors outline-none hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/40",
                 month === view.month && "bg-primary text-primary-foreground hover:bg-primary/85",
               )}
               onClick={() => {
@@ -142,7 +142,12 @@ const Calendar = ({ value, today, min, max, footer, onPick }: CalendarProps) => 
           ))}
         </div>
       ) : (
-        <div ref={grid} role="grid" aria-label={title} className="grid gap-1">
+        <div
+          ref={grid}
+          role="grid"
+          aria-label={title}
+          className="grid h-[17rem] content-start gap-1"
+        >
           <div role="row" className="grid grid-cols-7">
             {WEEKDAYS.map((weekday) => (
               <span
@@ -296,7 +301,7 @@ export const DatePicker = ({
           align="start"
           sideOffset={8}
           collisionPadding={12}
-          className="z-50 rounded-3xl bg-popover p-4 text-popover-foreground shadow-pop outline-none data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95"
+          className="z-50 max-h-(--radix-popper-available-height) overflow-y-auto rounded-3xl bg-popover p-4 text-popover-foreground shadow-pop outline-none data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95"
           onOpenAutoFocus={(event) => {
             event.preventDefault();
 
