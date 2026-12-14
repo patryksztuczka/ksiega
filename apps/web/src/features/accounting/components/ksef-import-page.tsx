@@ -323,7 +323,7 @@ export const KsefImportPage = () => {
                 <Field
                   label="Token KSeF"
                   htmlFor="ksef-token"
-                  hint="Wygenerujesz go w Aplikacji Podatnika KSeF 2.0, w sekcji tokenów, z uprawnieniem do przeglądania faktur."
+                  hint="Wygenerujesz go w Aplikacji Podatnika KSeF 2.0, w sekcji tokenów. Do wystawiania faktur token potrzebuje obu uprawnień, „przeglądanie faktur” i „wystawianie faktur”, a uprawnień tokenu nie da się później zmienić, więc stary token tylko do przeglądania zastąp nowym."
                 >
                   <Input
                     id="ksef-token"

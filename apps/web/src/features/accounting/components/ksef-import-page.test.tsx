@@ -88,6 +88,11 @@ describe("KsefImportPage", () => {
 
     expect(screen.getByText("Połączono")).toBeInTheDocument();
     expect(screen.getByText("••••9f2c")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        /Do wystawiania faktur token potrzebuje obu uprawnień, „przeglądanie faktur” i „wystawianie faktur”, a uprawnień tokenu nie da się później zmienić, więc stary token tylko do przeglądania zastąp nowym\./u,
+      ),
+    ).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Zamknij ustawienia KSeF" }));
 
