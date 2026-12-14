@@ -1,5 +1,7 @@
-import type { BuyerId, SaveBuyerInput } from "@ksiega/domain/accounting/buyer";
-import type { InvoiceDraftContent, InvoiceId } from "@ksiega/domain/accounting/invoice";
+import { BuyerId } from "@ksiega/domain/accounting/buyer";
+import type { SaveBuyerInput } from "@ksiega/domain/accounting/buyer";
+import { InvoiceId } from "@ksiega/domain/accounting/invoice";
+import type { InvoiceDraftContent } from "@ksiega/domain/accounting/invoice";
 import type { JpkEwpExportRequest } from "@ksiega/domain/accounting/jpk-ewp";
 import type {
   FetchKsefInvoicesInput,
@@ -15,7 +17,7 @@ import type {
 import type { TaxpayerProfileInput } from "@ksiega/domain/accounting/taxpayer-profile";
 import type { NewZusPayment, TaxYear, ZusPaymentId } from "@ksiega/domain/accounting/zus-payment";
 import type { ReplaceZusPeriodsInput } from "@ksiega/domain/accounting/zus-period";
-import { Duration, Effect } from "effect";
+import { Crypto, Duration, Effect } from "effect";
 import { Atom } from "effect/reactivity";
 
 import { clientRuntime } from "../atom-runtime/index.ts";
@@ -36,6 +38,18 @@ const invoiceKeys = ["invoices"];
 const buyerKeys = ["buyers"];
 
 const sentInvoiceKeys = [...invoiceKeys, ...buyerKeys, ...revenueKeys];
+
+// @effect-diagnostics-next-line unstableApiUsage:off -- effect/Crypto is how an id is minted (effect-best-practices defaults.random), and tsconfig.base.json does not list it in allowedUnstableApis yet.
+const webCrypto = Crypto.make({
+  randomBytes: (size) => globalThis.crypto.getRandomValues(new Uint8Array(size)),
+  digest: (algorithm, data) =>
+    Effect.map(
+      Effect.promise(() => globalThis.crypto.subtle.digest(algorithm, new Uint8Array(data))),
+      (digest) => new Uint8Array(digest),
+    ),
+});
+
+const freshUuid = Effect.orDie(webCrypto.randomUUIDv4());
 
 export const taxpayerProfile = clientRuntime
   .atom(AccountingClient.use((client) => client.getTaxpayerProfile))
@@ -160,6 +174,10 @@ export const invoice = Atom.family((id: InvoiceId) =>
     .pipe(Atom.withReactivity(invoiceKeys)),
 );
 
+export const newInvoiceId = clientRuntime.fn(() =>
+  Effect.map(freshUuid, (id) => InvoiceId.make(id)),
+);
+
 export const suggestInvoiceNumber = clientRuntime.fn((issueDate: IsoDate) =>
   AccountingClient.use((client) => client.suggestInvoiceNumber(issueDate)),
 );
@@ -218,6 +236,14 @@ export const buyers = clientRuntime
 
 export const saveBuyer = clientRuntime.fn(
   (input: SaveBuyerInput) => AccountingClient.use((client) => client.saveBuyer(input)),
+  { reactivityKeys: buyerKeys },
+);
+
+export const saveNewBuyer = clientRuntime.fn(
+  (details: Omit<SaveBuyerInput, "id">) =>
+    Effect.flatMap(freshUuid, (id) =>
+      AccountingClient.use((client) => client.saveBuyer({ id: BuyerId.make(id), ...details })),
+    ),
   { reactivityKeys: buyerKeys },
 );
 
