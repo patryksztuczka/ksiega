@@ -90,6 +90,11 @@ describe("KsefImportPage", () => {
     expect(screen.getByText("••••9f2c")).toBeInTheDocument();
     expect(
       screen.getByText(
+        /Do importu wystarczy uprawnienie „przeglądanie faktur” \(InvoiceRead\), do wystawiania faktur potrzebne jest też „wystawianie faktur” \(InvoiceWrite\)\./u,
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
         /Do wystawiania faktur token potrzebuje obu uprawnień, „przeglądanie faktur” i „wystawianie faktur”, a uprawnień tokenu nie da się później zmienić, więc stary token tylko do przeglądania zastąp nowym\./u,
       ),
     ).toBeInTheDocument();

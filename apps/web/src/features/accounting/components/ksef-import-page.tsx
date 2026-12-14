@@ -260,7 +260,7 @@ export const KsefImportPage = () => {
       <Sheet open={settingsOpen} onOpenChange={setSettingsOpen}>
         <SheetContent
           title="Połączenie z KSeF 2.0"
-          description="Token autoryzacyjny z uprawnieniem InvoiceRead jest szyfrowany w bazie danych (AES-256-GCM) i nigdy nie wraca w postaci jawnej."
+          description="Token jest szyfrowany w bazie danych (AES-256-GCM) i nigdy nie wraca w postaci jawnej. Do importu wystarczy uprawnienie „przeglądanie faktur” (InvoiceRead), do wystawiania faktur potrzebne jest też „wystawianie faktur” (InvoiceWrite)."
           closeLabel="Zamknij ustawienia KSeF"
         >
           <form onSubmit={handleSaveConnection} className="flex min-h-0 flex-1 flex-col">
