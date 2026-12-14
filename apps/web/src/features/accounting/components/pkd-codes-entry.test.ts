@@ -1,7 +1,7 @@
 import { MAX_OTHER_PKD_CODES, PkdCode } from "@ksiega/domain/accounting/taxpayer-profile";
 import { describe, expect, it } from "vite-plus/test";
 
-import { enterOtherPkdCodes } from "./pkd-codes-fields.ts";
+import { enterOtherPkdCodes } from "./pkd-codes-entry.ts";
 
 const codes = (...values: ReadonlyArray<string>) => values.map((value) => PkdCode.make(value));
 

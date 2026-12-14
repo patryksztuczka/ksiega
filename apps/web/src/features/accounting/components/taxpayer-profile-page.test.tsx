@@ -1,5 +1,5 @@
 import { RegistryProvider } from "@effect/atom-react";
-import { AccountingClient } from "@ksiega/client-runtime/accounting";
+import { AccountingClient, AccountingUnavailableError } from "@ksiega/client-runtime/accounting";
 import { clientLayer } from "@ksiega/client-runtime/atom-runtime";
 import { McpClientDirectory, SignInMethodsClient } from "@ksiega/client-runtime/identity";
 import { IsoDate } from "@ksiega/domain/accounting/money";
@@ -13,7 +13,7 @@ import {
   TaxpayerProfile,
 } from "@ksiega/domain/accounting/taxpayer-profile";
 import type { TaxpayerProfileInput } from "@ksiega/domain/accounting/taxpayer-profile";
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
 import { DateTime, Effect, Layer } from "effect";
 import { Atom } from "effect/reactivity";
@@ -43,17 +43,32 @@ const savedProfile = new TaxpayerProfile({
   updatedAt: UPDATED_AT,
 });
 
-const renderProfilePage = async () => {
+interface ProfilePageSetup {
+  readonly profile?: TaxpayerProfile | null;
+  readonly failSaves?: number;
+}
+
+const renderProfilePage = async ({
+  profile = savedProfile,
+  failSaves = 0,
+}: ProfilePageSetup = {}) => {
   const saved: Array<TaxpayerProfileInput> = [];
+  let failures = failSaves;
 
   const layer = Layer.mergeAll(
     Layer.mock(AccountingClient, {
-      getTaxpayerProfile: Effect.succeed(savedProfile),
+      getTaxpayerProfile: Effect.succeed(profile),
       saveTaxpayerProfile: (input) =>
-        Effect.sync(() => {
+        Effect.suspend(() => {
+          if (failures > 0) {
+            failures -= 1;
+
+            return Effect.fail(new AccountingUnavailableError({ reason: "brak sieci" }));
+          }
+
           saved.push(input);
 
-          return new TaxpayerProfile({ ...input, updatedAt: UPDATED_AT });
+          return Effect.succeed(new TaxpayerProfile({ ...input, updatedAt: UPDATED_AT }));
         }),
       listZusPeriods: Effect.succeed([]),
     }),
@@ -61,24 +76,161 @@ const renderProfilePage = async () => {
     Layer.mock(McpClientDirectory, {}),
   );
 
-  render(
+  const view = render(
     <RegistryProvider initialValues={[Atom.initialValue(clientLayer, layer)]}>
       <TaxpayerProfilePage />
     </RegistryProvider>,
   );
 
-  const otherCodes = await screen.findByLabelText("Pozostałe kody PKD (opcjonalnie)");
-  const mainCode = screen.getByLabelText("Główny kod PKD (opcjonalnie)");
+  const otherCodes = await screen.findByLabelText("Pozostałe kody PKD");
+  const mainCode = screen.getByLabelText("Główny kod PKD");
 
   const chips = () =>
     within(otherCodes.parentElement!)
       .queryAllByRole("listitem")
       .map((chip) => chip.textContent);
 
-  const save = () => screen.getByRole("button", { name: "Zapisz profil podatnika" });
+  const status = () => screen.getByRole("status");
 
-  return { user: userEvent.setup(), saved, otherCodes, mainCode, chips, save };
+  const savedStatus = async () => {
+    await waitFor(() => {
+      expect(status()).toHaveTextContent("Zapisano");
+    });
+  };
+
+  return { user: userEvent.setup(), view, saved, otherCodes, mainCode, chips, status, savedStatus };
 };
+
+describe("TaxpayerProfilePage autosave", () => {
+  it("saves a switch as soon as it is flipped, with no save button", async () => {
+    const { user, saved, savedStatus } = await renderProfilePage();
+
+    expect(screen.queryByRole("button", { name: /Zapisz/ })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("switch", { name: "Kasowy PIT" }));
+    await savedStatus();
+
+    expect(saved).toHaveLength(1);
+    expect(saved[0]?.cashBasisPit).toBe(true);
+    expect(saved[0]?.nip).toBe("5261040828");
+  });
+
+  it("saves typed text once, after the typing stops", async () => {
+    const { user, saved, status, savedStatus } = await renderProfilePage();
+
+    await user.type(screen.getByLabelText("Telefon"), "600100200");
+
+    expect(status()).toHaveTextContent("Zapisywanie…");
+
+    await savedStatus();
+
+    expect(saved.map((input) => input.phone)).toEqual(["600100200"]);
+  });
+
+  it("keeps an invalid value out of the profile and names the field to correct", async () => {
+    const { user, saved, status, savedStatus } = await renderProfilePage();
+    const nip = screen.getByLabelText("NIP");
+
+    await user.clear(nip);
+    await user.type(nip, "5261040829");
+
+    expect(status()).toHaveTextContent("Niezapisane · popraw: NIP");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+
+    await user.tab();
+
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Ten NIP ma błędną sumę kontrolną. Sprawdź cyfry.",
+    );
+    expect(nip).toBeInvalid();
+    expect(saved).toEqual([]);
+
+    await user.clear(nip);
+    await user.type(nip, "526-104-08-28");
+    await user.click(screen.getByRole("switch", { name: "Czynny podatnik VAT" }));
+    await savedStatus();
+
+    expect(saved.at(-1)?.nip).toBe("5261040828");
+    expect(saved.at(-1)?.isVatPayer).toBe(false);
+  });
+
+  it("asks for last year's revenue before it saves the simplified health contribution", async () => {
+    const { user, saved, status, savedStatus } = await renderProfilePage();
+
+    await user.click(screen.getByRole("radio", { name: "Uproszczona" }));
+
+    expect(status()).toHaveTextContent("Niezapisane · popraw: przychód z poprzedniego roku");
+    expect(saved).toEqual([]);
+
+    await user.type(screen.getByLabelText("Przychód z poprzedniego roku"), "150000,50");
+    await savedStatus();
+
+    expect(saved.at(-1)?.healthCalcMethod).toBe("simplified");
+    expect(saved.at(-1)?.priorYearRevenueGrosze).toBe(15_000_050);
+  });
+
+  it("saves a new profile only when every required field is filled", async () => {
+    const { user, saved, status, savedStatus } = await renderProfilePage({ profile: null });
+
+    expect(screen.getByText(/Profil zapisze się sam/)).toBeInTheDocument();
+
+    await user.type(screen.getByLabelText("NIP"), "5261040828");
+    await user.type(screen.getByLabelText("Imię"), "Jan");
+
+    expect(status()).toHaveTextContent("Niezapisane · popraw: nazwisko, data urodzenia +1");
+
+    await user.click(screen.getByRole("button", { name: "Pokaż" }));
+
+    expect(screen.getByText("Podaj nazwisko.")).toBeInTheDocument();
+    expect(screen.getByText("Podaj datę urodzenia.")).toBeInTheDocument();
+    expect(screen.getByText("Wybierz urząd skarbowy.")).toBeInTheDocument();
+    expect(screen.getByLabelText("Nazwisko")).toHaveFocus();
+    expect(saved).toEqual([]);
+
+    await user.type(screen.getByLabelText("Nazwisko"), "Kowalski");
+    await user.type(screen.getByLabelText("Data urodzenia"), "12.04.1990");
+    await user.click(screen.getByLabelText("Urząd skarbowy"));
+    await user.type(screen.getByPlaceholderText(/Szukaj po nazwie lub kodzie/), "1435{Enter}");
+    await savedStatus();
+
+    expect(saved.at(-1)).toMatchObject({
+      nip: "5261040828",
+      firstName: "Jan",
+      lastName: "Kowalski",
+      birthDate: "1990-04-12",
+      taxOfficeCode: "1435",
+      settlementPeriod: "monthly",
+    });
+  });
+
+  it("says when a save failed and saves the same change on retry", async () => {
+    const { user, saved, status, savedStatus } = await renderProfilePage({ failSaves: 1 });
+
+    await user.click(screen.getByRole("switch", { name: "Kasowy PIT" }));
+
+    await waitFor(() => {
+      expect(status()).toHaveTextContent("Nie udało się połączyć z API: brak sieci");
+    });
+
+    expect(saved).toEqual([]);
+
+    await user.click(screen.getByRole("button", { name: "Spróbuj ponownie" }));
+    await savedStatus();
+
+    expect(saved.map((input) => input.cashBasisPit)).toEqual([true]);
+  });
+
+  it("saves a change still waiting when the screen is left", async () => {
+    const { user, view, saved } = await renderProfilePage();
+
+    await user.type(screen.getByLabelText("Telefon"), "600100200");
+    view.unmount();
+
+    await waitFor(() => {
+      expect(saved.map((input) => input.phone)).toEqual(["600100200"]);
+    });
+  });
+});
 
 describe("TaxpayerProfilePage PKD codes", () => {
   it("shows the PKD codes of the saved profile", async () => {
@@ -125,7 +277,7 @@ describe("TaxpayerProfilePage PKD codes", () => {
   });
 
   it("names a code it cannot read, does not add it and does not save it", async () => {
-    const { user, saved, otherCodes, chips, save } = await renderProfilePage();
+    const { user, saved, otherCodes, chips, status } = await renderProfilePage();
 
     await user.type(otherCodes, "abc{Enter}");
 
@@ -135,10 +287,7 @@ describe("TaxpayerProfilePage PKD codes", () => {
     expect(chips()).toEqual(["62.02.Z"]);
     expect(otherCodes).toHaveValue("abc");
     expect(otherCodes).toBeInvalid();
-
-    await user.click(save());
-
-    expect(screen.getByText("Popraw kody PKD w sekcji „Działalność (PKD)”.")).toBeInTheDocument();
+    expect(status()).toBeEmptyDOMElement();
     expect(saved).toEqual([]);
 
     await user.clear(otherCodes);
@@ -173,50 +322,49 @@ describe("TaxpayerProfilePage PKD codes", () => {
     );
   });
 
-  it("saves the main code, the listed codes and a code still being typed", async () => {
-    const { user, saved, mainCode, otherCodes, save } = await renderProfilePage();
+  it("saves the main code and every code entered on the list", async () => {
+    const { user, saved, mainCode, otherCodes, savedStatus } = await renderProfilePage();
 
     await user.clear(mainCode);
     await user.type(mainCode, "6209Z");
     await user.type(otherCodes, "63.11.Z{Enter}5829Z");
-    await user.click(save());
+    await user.tab();
+    await savedStatus();
 
-    expect(await screen.findByText("Profil podatnika został zapisany.")).toBeInTheDocument();
-    expect(saved).toHaveLength(1);
-    expect(saved[0]?.mainPkdCode).toBe("62.09.Z");
-    expect(saved[0]?.otherPkdCodes).toEqual(["62.02.Z", "63.11.Z", "58.29.Z"]);
+    expect(saved.at(-1)?.mainPkdCode).toBe("62.09.Z");
+    expect(saved.at(-1)?.otherPkdCodes).toEqual(["62.02.Z", "63.11.Z", "58.29.Z"]);
   });
 
   it("refuses a main code that is still on the list until the list drops it", async () => {
-    const { user, saved, mainCode, save } = await renderProfilePage();
+    const { user, saved, mainCode, status, savedStatus } = await renderProfilePage();
 
     await user.clear(mainCode);
     await user.type(mainCode, "6202Z");
-    await user.click(save());
 
     expect(
       screen.getByText("Kod 62.02.Z jest głównym kodem PKD. Usuń go z pozostałych kodów."),
     ).toBeInTheDocument();
+    expect(status()).toHaveTextContent("Niezapisane · popraw: pozostałe kody PKD");
     expect(saved).toEqual([]);
 
     await user.click(screen.getByRole("button", { name: "Usuń kod 62.02.Z" }));
 
     expect(screen.queryByText(/jest głównym kodem PKD/)).not.toBeInTheDocument();
 
-    await user.click(save());
+    await savedStatus();
 
-    expect(await screen.findByText("Profil podatnika został zapisany.")).toBeInTheDocument();
-    expect(saved[0]?.mainPkdCode).toBe("62.02.Z");
-    expect(saved[0]?.otherPkdCodes).toEqual([]);
+    expect(saved.at(-1)?.mainPkdCode).toBe("62.02.Z");
+    expect(saved.at(-1)?.otherPkdCodes).toEqual([]);
   });
 
   it("asks for a main code when only other codes are given", async () => {
-    const { user, saved, mainCode, save } = await renderProfilePage();
+    const { user, saved, mainCode, status } = await renderProfilePage();
 
     await user.clear(mainCode);
-    await user.click(save());
+    await user.tab();
 
     expect(screen.getByText("Podaj główny kod PKD albo usuń pozostałe kody.")).toBeInTheDocument();
+    expect(status()).toHaveTextContent("Niezapisane · popraw: główny kod PKD");
     expect(saved).toEqual([]);
   });
 });

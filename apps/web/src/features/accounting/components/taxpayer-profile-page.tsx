@@ -1,60 +1,44 @@
 import { useAtom, useAtomValue } from "@effect/atom-react";
 import { saveTaxpayerProfile, taxpayerProfile } from "@ksiega/client-runtime/accounting";
-import {
-  formatGroszeDecimal,
-  IsoDate,
-  NonNegativeGrosze,
-  parseDecimalToGrosze,
-} from "@ksiega/domain/accounting/money";
-import type { LumpSumRate } from "@ksiega/domain/accounting/money";
-import { TAX_OFFICES, TaxOfficeCode } from "@ksiega/domain/accounting/tax-offices";
-import {
-  AccidentRateBps,
-  ContactEmail,
-  ContactPhone,
-  FirstName,
-  isValidPolishNip,
-  LastName,
-  Nip,
-} from "@ksiega/domain/accounting/taxpayer-profile";
+import { TAX_OFFICES } from "@ksiega/domain/accounting/tax-offices";
+import { parsePkdCode } from "@ksiega/domain/accounting/taxpayer-profile";
 import type {
   HealthCalcMethod,
   SettlementPeriod,
   TaxpayerProfile,
+  TaxpayerProfileInput,
 } from "@ksiega/domain/accounting/taxpayer-profile";
-import { Button } from "@ksiega/ui/components/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@ksiega/ui/components/card";
-import { Checkbox } from "@ksiega/ui/components/checkbox";
+import { ChipInput } from "@ksiega/ui/components/chip-input";
 import { Combobox } from "@ksiega/ui/components/combobox";
 import { DatePicker } from "@ksiega/ui/components/date-picker";
-import { Field } from "@ksiega/ui/components/field";
 import { Input } from "@ksiega/ui/components/input";
+import { SegmentedControl } from "@ksiega/ui/components/segmented-control";
 import { Select } from "@ksiega/ui/components/select";
+import { settingLabelId, SettingRow, SettingsSection } from "@ksiega/ui/components/settings";
 import { Skeleton } from "@ksiega/ui/components/skeleton";
+import { Switch } from "@ksiega/ui/components/switch";
+import { cn } from "@ksiega/ui/lib/utils";
 import { Exit, Option } from "effect";
 import { AsyncResult } from "effect/reactivity";
-import { CalculatorIcon, UserRoundIcon } from "lucide-react";
 import { useState } from "react";
-import type { FormEvent, ReactNode } from "react";
+import type { ComponentProps } from "react";
 
 import { Notice } from "../../../shared/feedback/notice.tsx";
+import { AutosaveIndicator } from "../../../shared/forms/autosave-indicator.tsx";
+import type { AutosaveIndicatorState } from "../../../shared/forms/autosave-indicator.tsx";
+import { useAutosave } from "../../../shared/forms/use-autosave.ts";
 import {
   accountingFailureMessage,
   LUMP_SUM_RATE_OPTIONS,
-  healthCalcMethodLabel,
   settlementPeriodLabel,
 } from "./accounting-format.ts";
 import { AccountingPage } from "./accounting-page.tsx";
-import { PkdCodesCard } from "./pkd-codes-card.tsx";
-import { usePkdCodesFields } from "./pkd-codes-fields.ts";
-import { IconBubble } from "./stat-card.tsx";
+import { enterOtherPkdCodes } from "./pkd-codes-entry.ts";
+import { draftOfTaxpayerProfile, resolveTaxpayerProfileDraft } from "./taxpayer-profile-draft.ts";
+import type { TaxpayerProfileDraft, TaxpayerProfileField } from "./taxpayer-profile-draft.ts";
 import { ZusPeriodsCard } from "./zus-periods-card.tsx";
+
+const AUTOSAVE_DELAY_MS = 600;
 
 const SETTLEMENT_PERIODS: ReadonlyArray<SettlementPeriod> = ["monthly", "quarterly"];
 
@@ -63,347 +47,436 @@ const SETTLEMENT_PERIOD_OPTIONS = SETTLEMENT_PERIODS.map((period) => ({
   label: settlementPeriodLabel(period),
 }));
 
+const HEALTH_METHOD_OPTIONS: ReadonlyArray<{
+  readonly value: HealthCalcMethod;
+  readonly label: string;
+}> = [
+  { value: "progressive", label: "Progresywna" },
+  { value: "simplified", label: "Uproszczona" },
+];
+
+const HEALTH_METHOD_HINTS = {
+  progressive: "Liczona od przychodu narastająco w bieżącym roku.",
+  simplified: "Liczona od przychodu z poprzedniego roku.",
+} satisfies Record<HealthCalcMethod, string>;
+
 const TAX_OFFICE_OPTIONS = TAX_OFFICES.map((office) => ({
   value: office.code,
   label: office.name,
   hint: office.code,
 }));
 
-const HEALTH_METHODS: ReadonlyArray<HealthCalcMethod> = ["progressive", "simplified"];
+const FIELDS = {
+  nip: { id: "prof-nip", name: "NIP" },
+  firstName: { id: "prof-first", name: "imię" },
+  lastName: { id: "prof-last", name: "nazwisko" },
+  birthDate: { id: "prof-birth", name: "data urodzenia" },
+  taxOfficeCode: { id: "prof-us", name: "urząd skarbowy" },
+  email: { id: "prof-email", name: "e-mail" },
+  phone: { id: "prof-phone", name: "telefon" },
+  mainPkdCode: { id: "prof-pkd-main", name: "główny kod PKD" },
+  otherPkdCodes: { id: "prof-pkd-other", name: "pozostałe kody PKD" },
+  accidentPercent: { id: "prof-accident", name: "stopa wypadkowa" },
+  priorYearRevenue: { id: "prof-prior-rev", name: "przychód z poprzedniego roku" },
+} satisfies Record<TaxpayerProfileField, { readonly id: string; readonly name: string }>;
 
-const HEALTH_METHOD_OPTIONS = HEALTH_METHODS.map((method) => ({
-  value: method,
-  label: healthCalcMethodLabel(method),
-}));
+const ALL_FIELDS: ReadonlyArray<TaxpayerProfileField> = [
+  "nip",
+  "firstName",
+  "lastName",
+  "birthDate",
+  "taxOfficeCode",
+  "email",
+  "phone",
+  "mainPkdCode",
+  "otherPkdCodes",
+  "accidentPercent",
+  "priorYearRevenue",
+];
 
-const OptionRow = ({
-  title,
-  children,
-  checked,
-  onCheckedChange,
-}: {
-  readonly title: string;
-  readonly children: ReactNode;
-  readonly checked: boolean;
-  readonly onCheckedChange: (checked: boolean) => void;
-}) => (
-  <label className="flex cursor-pointer items-start gap-3 rounded-2xl border p-4 transition-colors hover:border-foreground/30 has-[[data-state=checked]]:border-foreground/40">
-    <Checkbox
-      className="mt-0.5"
-      checked={checked}
-      onCheckedChange={(state) => onCheckedChange(state === true)}
-    />
-    <span className="grid gap-1">
-      <span className="text-sm leading-tight font-medium">{title}</span>
-      <span className="text-[13px] leading-relaxed text-muted-foreground">{children}</span>
+const NAMED_FIELDS_LIMIT = 2;
+
+const namesOf = (fields: ReadonlyArray<TaxpayerProfileField>): string => {
+  const named = fields.slice(0, NAMED_FIELDS_LIMIT).map((field) => FIELDS[field].name);
+  const rest = fields.length - named.length;
+
+  return rest > 0 ? `${named.join(", ")} +${String(rest)}` : named.join(", ");
+};
+
+const fingerprintOf = (input: TaxpayerProfileInput | undefined): string | undefined =>
+  input === undefined ? undefined : JSON.stringify(input);
+
+const SuffixInput = ({
+  suffix,
+  className,
+  ...props
+}: ComponentProps<typeof Input> & { readonly suffix: string }) => (
+  <div className="relative">
+    <Input className={cn("figure pr-11", className)} inputMode="decimal" {...props} />
+    <span className="pointer-events-none absolute inset-y-0 right-3.5 flex items-center text-sm text-muted-foreground">
+      {suffix}
     </span>
-  </label>
+  </div>
 );
 
 const TaxpayerProfileForm = ({ initial }: { readonly initial: TaxpayerProfile | null }) => {
-  const [nip, setNip] = useState<string>(initial?.nip ?? "");
-  const [firstName, setFirstName] = useState<string>(initial?.firstName ?? "");
-  const [lastName, setLastName] = useState<string>(initial?.lastName ?? "");
-  const [birthDate, setBirthDate] = useState<string>(initial?.birthDate ?? "");
-  const [taxOfficeCode, setTaxOfficeCode] = useState<string>(initial?.taxOfficeCode ?? "1435");
-  const [email, setEmail] = useState<string>(initial?.email ?? "");
-  const [phone, setPhone] = useState<string>(initial?.phone ?? "");
-  const [isVatPayer, setIsVatPayer] = useState<boolean>(initial?.isVatPayer ?? true);
-  const [cashBasisPit, setCashBasisPit] = useState<boolean>(initial?.cashBasisPit ?? false);
+  const [draft, setDraft] = useState(() => draftOfTaxpayerProfile(initial));
+  const [otherPkdEntry, setOtherPkdEntry] = useState("");
+  const [otherPkdEntryError, setOtherPkdEntryError] = useState<string | undefined>(undefined);
+  const [touched, setTouched] = useState<ReadonlySet<TaxpayerProfileField>>(() => new Set());
+  const [edited, setEdited] = useState(false);
 
-  const [settlementPeriod, setSettlementPeriod] = useState<SettlementPeriod>(
-    initial?.settlementPeriod ?? "monthly",
+  const [savedFingerprint] = useState(() =>
+    fingerprintOf(resolveTaxpayerProfileDraft(draftOfTaxpayerProfile(initial)).input),
   );
-
-  const [defaultRate, setDefaultRate] = useState<LumpSumRate>(initial?.defaultRate ?? "12");
-
-  const [accidentPercent, setAccidentPercent] = useState<string>(
-    ((initial?.accidentRateBps ?? 167) / 100).toFixed(2).replace(".", ","),
-  );
-
-  const [healthCalcMethod, setHealthCalcMethod] = useState<HealthCalcMethod>(
-    initial?.healthCalcMethod ?? "progressive",
-  );
-
-  const [priorYearRevenue, setPriorYearRevenue] = useState<string>(
-    initial?.priorYearRevenueGrosze === null || initial?.priorYearRevenueGrosze === undefined
-      ? ""
-      : formatGroszeDecimal(initial.priorYearRevenueGrosze).replace(".", ","),
-  );
-
-  const pkdCodeFields = usePkdCodesFields(initial);
-
-  const [validationError, setValidationError] = useState<string | undefined>(undefined);
-  const [savedNotice, setSavedNotice] = useState(false);
 
   const [saveState, save] = useAtom(saveTaxpayerProfile, { mode: "promiseExit" });
 
-  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    setValidationError(undefined);
-    setSavedNotice(false);
+  const { input, errors } = resolveTaxpayerProfileDraft(draft);
 
-    const normalizedNip = nip.replace(/[\s-]+/gu, "");
+  const autosave = useAutosave({
+    input,
+    fingerprint: fingerprintOf(input),
+    savedFingerprint,
+    delayMs: AUTOSAVE_DELAY_MS,
+    save: async (next: TaxpayerProfileInput, delayMs: number) =>
+      Exit.isSuccess(await save({ input: next, delayMs })),
+  });
 
-    if (!isValidPolishNip(normalizedNip)) {
-      setValidationError("Podaj poprawny 10-cyfrowy NIP (niepoprawna suma kontrolna).");
-
-      return;
-    }
-
-    if (firstName.trim() === "" || lastName.trim() === "") {
-      setValidationError("Imię i nazwisko są wymagane do nagłówka JPK_EWP(4).");
-
-      return;
-    }
-
-    if (!/^\d{4}-\d{2}-\d{2}$/u.test(birthDate)) {
-      setValidationError("Data urodzenia jest wymagana w formacie RRRR-MM-DD.");
-
-      return;
-    }
-
-    const accidentGrosze = parseDecimalToGrosze(accidentPercent);
-
-    if (Option.isNone(accidentGrosze) || accidentGrosze.value < 67 || accidentGrosze.value > 333) {
-      setValidationError("Stopa składki wypadkowej musi mieścić się w przedziale 0,67% – 3,33%.");
-
-      return;
-    }
-
-    const priorRevParsed =
-      priorYearRevenue.trim() === "" ? Option.none() : parseDecimalToGrosze(priorYearRevenue);
-
-    if (
-      healthCalcMethod === "simplified" &&
-      (Option.isNone(priorRevParsed) || priorRevParsed.value < 0)
-    ) {
-      setValidationError("Dla uproszczonej składki zdrowotnej podaj przychód za poprzedni rok.");
-
-      return;
-    }
-
-    const trimmedEmail = email.trim();
-    const trimmedPhone = phone.trim();
-
-    if (trimmedEmail !== "" && !/^.+@.+$/u.test(trimmedEmail)) {
-      setValidationError("Podaj poprawny adres e-mail albo pozostaw pole puste.");
-
-      return;
-    }
-
-    const pkdCodes = pkdCodeFields.resolve();
-
-    if (pkdCodes === undefined) {
-      setValidationError("Popraw kody PKD w sekcji „Działalność (PKD)”.");
-
-      return;
-    }
-
-    const exit = await save({
-      nip: Nip.make(normalizedNip),
-      firstName: FirstName.make(firstName.trim().slice(0, 30)),
-      lastName: LastName.make(lastName.trim().slice(0, 81)),
-      birthDate: IsoDate.make(birthDate),
-      taxOfficeCode: TaxOfficeCode.make(taxOfficeCode),
-      email: trimmedEmail === "" ? null : ContactEmail.make(trimmedEmail),
-      phone: trimmedPhone === "" ? null : ContactPhone.make(trimmedPhone.slice(0, 16)),
-      isVatPayer,
-      cashBasisPit,
-      settlementPeriod,
-      defaultRate,
-      accidentRateBps: AccidentRateBps.make(accidentGrosze.value),
-      healthCalcMethod,
-      priorYearRevenueGrosze:
-        Option.isSome(priorRevParsed) && priorRevParsed.value >= 0
-          ? NonNegativeGrosze.make(priorRevParsed.value)
-          : null,
-      mainPkdCode: pkdCodes.mainPkdCode,
-      otherPkdCodes: pkdCodes.otherPkdCodes,
-    });
-
-    if (Exit.isSuccess(exit)) {
-      setSavedNotice(true);
-    }
+  const set = <Field extends keyof TaxpayerProfileDraft>(
+    field: Field,
+    value: TaxpayerProfileDraft[Field],
+  ) => {
+    setDraft((current) => ({ ...current, [field]: value }));
+    setEdited(true);
   };
 
-  const failure = accountingFailureMessage(saveState);
+  const setNow = <Field extends keyof TaxpayerProfileDraft>(
+    field: Field,
+    value: TaxpayerProfileDraft[Field],
+  ) => {
+    set(field, value);
+    autosave.saveNow();
+  };
+
+  const touch = (field: TaxpayerProfileField) => {
+    setTouched((current) => new Set(current).add(field));
+    autosave.flush();
+  };
+
+  const errorOf = (field: TaxpayerProfileField): string | undefined =>
+    touched.has(field) ? errors.get(field) : undefined;
+
+  const textField = (
+    field: "nip" | "firstName" | "lastName" | "email" | "phone" | "accidentPercent",
+  ) => ({
+    id: FIELDS[field].id,
+    value: draft[field],
+    "aria-invalid": errorOf(field) !== undefined,
+    onChange: (event: { readonly target: { readonly value: string } }) => {
+      set(field, event.target.value);
+    },
+    onBlur: () => {
+      touch(field);
+    },
+  });
+
+  const mainPkdCode = Option.getOrNull(parsePkdCode(draft.mainPkdCode));
+
+  const enterOtherCodes = (text: string) => {
+    const entry = enterOtherPkdCodes(draft.otherPkdCodes, mainPkdCode, text);
+
+    setOtherPkdEntry(entry.draft);
+    setOtherPkdEntryError(entry.error);
+
+    if (entry.codes.length !== draft.otherPkdCodes.length) setNow("otherPkdCodes", entry.codes);
+  };
+
+  const showBlocked = () => {
+    const first = ALL_FIELDS.find((field) => errors.has(field));
+
+    setTouched(new Set(ALL_FIELDS));
+
+    if (first !== undefined) document.querySelector<HTMLElement>(`#${FIELDS[first].id}`)?.focus();
+  };
+
+  const blocked = input === undefined && edited;
+  const otherPkdError = otherPkdEntryError ?? errors.get("otherPkdCodes");
+
+  const indicatorState = (): AutosaveIndicatorState => {
+    if (autosave.status === "saving" || autosave.status === "failed") return autosave.status;
+
+    return blocked ? "blocked" : autosave.status;
+  };
 
   return (
-    <form onSubmit={handleSubmit} className="grid gap-5">
-      <Card>
-        <CardHeader className="flex items-start gap-3">
-          <IconBubble icon={UserRoundIcon} />
-          <div className="grid gap-1.5">
-            <CardTitle>Dane podatnika</CardTitle>
-            <CardDescription>
-              Podmiot1 w JPK_EWP(4) i kontekst KSeF. Wymagane do generowania pliku JPK_EWP(4) oraz
-              uwierzytelniania w KSeF 2.0.
-            </CardDescription>
-          </div>
-        </CardHeader>
-        <CardContent className="grid gap-5">
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            <Field label="NIP (10 cyfr)" htmlFor="prof-nip">
-              <Input
-                id="prof-nip"
-                className="font-mono"
-                inputMode="numeric"
-                placeholder="5261040828"
-                value={nip}
-                onChange={(event) => setNip(event.target.value)}
-                required
-              />
-            </Field>
-            <Field label="Pierwsze imię" htmlFor="prof-first">
-              <Input
-                id="prof-first"
-                autoComplete="given-name"
-                value={firstName}
-                onChange={(event) => setFirstName(event.target.value)}
-                required
-              />
-            </Field>
-            <Field label="Nazwisko" htmlFor="prof-last">
-              <Input
-                id="prof-last"
-                autoComplete="family-name"
-                value={lastName}
-                onChange={(event) => setLastName(event.target.value)}
-                required
-              />
-            </Field>
-            <Field label="Data urodzenia" htmlFor="prof-birth">
-              <DatePicker id="prof-birth" value={birthDate} onValueChange={setBirthDate} required />
-            </Field>
-            <Field label="E-mail kontaktowy (opcjonalnie)" htmlFor="prof-email">
-              <Input
-                id="prof-email"
-                type="email"
-                autoComplete="email"
-                value={email}
-                onChange={(event) => setEmail(event.target.value)}
-              />
-            </Field>
-            <Field label="Telefon (opcjonalnie)" htmlFor="prof-phone">
-              <Input
-                id="prof-phone"
-                type="tel"
-                autoComplete="tel"
-                maxLength={16}
-                value={phone}
-                onChange={(event) => setPhone(event.target.value)}
-              />
-            </Field>
-          </div>
+    <div className="grid grid-cols-1 gap-10">
+      {initial === null && !edited ? (
+        <Notice>
+          Podaj NIP, imię, nazwisko, datę urodzenia i urząd skarbowy. Profil zapisze się sam, bez
+          przycisku.
+        </Notice>
+      ) : undefined}
 
-          <Field label="Urząd skarbowy (KodUrzedu — słownik MF)" htmlFor="prof-us">
-            <Combobox
-              id="prof-us"
-              value={taxOfficeCode}
-              onValueChange={setTaxOfficeCode}
-              options={TAX_OFFICE_OPTIONS}
-              placeholder="Wybierz urząd skarbowy"
-              searchPlaceholder="Szukaj po nazwie lub kodzie, np. Warszawa, 1435"
-              emptyLabel="Żaden urząd nie pasuje do wyszukiwania."
+      <SettingsSection
+        title="Dane podatnika"
+        description="Trafiają do nagłówka pliku JPK_EWP i identyfikują Cię w KSeF."
+      >
+        <SettingRow label="NIP" htmlFor={FIELDS.nip.id} error={errorOf("nip")}>
+          <Input
+            {...textField("nip")}
+            className="font-mono"
+            inputMode="numeric"
+            autoComplete="off"
+          />
+        </SettingRow>
+        <SettingRow label="Imię" htmlFor={FIELDS.firstName.id} error={errorOf("firstName")}>
+          <Input {...textField("firstName")} autoComplete="given-name" maxLength={30} />
+        </SettingRow>
+        <SettingRow label="Nazwisko" htmlFor={FIELDS.lastName.id} error={errorOf("lastName")}>
+          <Input {...textField("lastName")} autoComplete="family-name" maxLength={81} />
+        </SettingRow>
+        <SettingRow
+          label="Data urodzenia"
+          htmlFor={FIELDS.birthDate.id}
+          error={errorOf("birthDate")}
+        >
+          <DatePicker
+            id={FIELDS.birthDate.id}
+            value={draft.birthDate}
+            aria-invalid={errorOf("birthDate") !== undefined}
+            onValueChange={(value) => {
+              setNow("birthDate", value);
+              touch("birthDate");
+            }}
+          />
+        </SettingRow>
+        <SettingRow
+          label="Urząd skarbowy"
+          htmlFor={FIELDS.taxOfficeCode.id}
+          hint="Właściwy dla Twojego miejsca zamieszkania."
+          error={errorOf("taxOfficeCode")}
+        >
+          <Combobox
+            id={FIELDS.taxOfficeCode.id}
+            value={draft.taxOfficeCode}
+            aria-invalid={errorOf("taxOfficeCode") !== undefined}
+            onValueChange={(value) => {
+              setNow("taxOfficeCode", value);
+            }}
+            options={TAX_OFFICE_OPTIONS}
+            placeholder="Wybierz urząd"
+            searchPlaceholder="Szukaj po nazwie lub kodzie, np. Warszawa, 1435"
+            emptyLabel="Żaden urząd nie pasuje do wyszukiwania."
+          />
+        </SettingRow>
+      </SettingsSection>
+
+      <SettingsSection
+        title="Kontakt"
+        description="Opcjonalnie. Trafia do pliku JPK_EWP, żeby urząd mógł się z Tobą skontaktować."
+      >
+        <SettingRow label="E-mail" htmlFor={FIELDS.email.id} error={errorOf("email")}>
+          <Input {...textField("email")} type="email" autoComplete="email" />
+        </SettingRow>
+        <SettingRow label="Telefon" htmlFor={FIELDS.phone.id} error={errorOf("phone")}>
+          <Input {...textField("phone")} type="tel" autoComplete="tel" maxLength={16} />
+        </SettingRow>
+      </SettingsSection>
+
+      <SettingsSection
+        title="Działalność"
+        description="Kody PKD z Twojego wpisu w CEIDG. Opcjonalnie."
+      >
+        <SettingRow
+          label="Główny kod PKD"
+          htmlFor={FIELDS.mainPkdCode.id}
+          hint="Przeważająca działalność, na przykład 62.01.Z."
+          error={errorOf("mainPkdCode")}
+        >
+          <Input
+            id={FIELDS.mainPkdCode.id}
+            className="font-mono"
+            autoComplete="off"
+            placeholder="62.01.Z"
+            value={draft.mainPkdCode}
+            aria-invalid={errorOf("mainPkdCode") !== undefined}
+            onChange={(event) => {
+              set("mainPkdCode", event.target.value);
+              setOtherPkdEntryError(undefined);
+            }}
+            onBlur={() => {
+              if (mainPkdCode !== null) set("mainPkdCode", mainPkdCode);
+
+              touch("mainPkdCode");
+            }}
+          />
+        </SettingRow>
+        <SettingRow
+          layout="stacked"
+          label="Pozostałe kody PKD"
+          htmlFor={FIELDS.otherPkdCodes.id}
+          hint="Wpisz kod i naciśnij Enter albo przecinek. Możesz też wkleić całą listę."
+          error={otherPkdError}
+        >
+          <ChipInput
+            id={FIELDS.otherPkdCodes.id}
+            className="font-mono"
+            placeholder={draft.otherPkdCodes.length === 0 ? "62.02.Z" : undefined}
+            values={draft.otherPkdCodes}
+            draft={otherPkdEntry}
+            aria-invalid={otherPkdError !== undefined}
+            onDraftChange={(text) => {
+              setOtherPkdEntry(text);
+              setOtherPkdEntryError(undefined);
+            }}
+            onCommit={enterOtherCodes}
+            onRemove={(code) => {
+              setNow(
+                "otherPkdCodes",
+                draft.otherPkdCodes.filter((other) => other !== code),
+              );
+              setOtherPkdEntryError(undefined);
+            }}
+            removeLabel={(code) => `Usuń kod ${code}`}
+          />
+        </SettingRow>
+      </SettingsSection>
+
+      <SettingsSection
+        title="Ryczałt i VAT"
+        description="Od tych ustawień zależą zaliczki na ryczałt i kwota przychodu z faktur KSeF."
+      >
+        <SettingRow
+          label="Rozliczanie ryczałtu"
+          htmlFor="prof-period"
+          hint="Jak często wpłacasz ryczałt do urzędu skarbowego."
+        >
+          <SegmentedControl
+            id="prof-period"
+            aria-labelledby={settingLabelId("prof-period")}
+            value={draft.settlementPeriod}
+            onValueChange={(value) => {
+              setNow("settlementPeriod", value);
+            }}
+            options={SETTLEMENT_PERIOD_OPTIONS}
+          />
+        </SettingRow>
+        <SettingRow
+          label="Domyślna stawka ryczałtu"
+          htmlFor="prof-default-rate"
+          hint="Podpowiadana przy nowym wpisie i przy imporcie z KSeF."
+        >
+          <Select
+            id="prof-default-rate"
+            value={draft.defaultRate}
+            onValueChange={(value) => {
+              setNow("defaultRate", value);
+            }}
+            options={LUMP_SUM_RATE_OPTIONS}
+          />
+        </SettingRow>
+        <SettingRow
+          layout="inline"
+          label="Czynny podatnik VAT"
+          htmlFor="prof-vat"
+          hint="Przychodem z faktury KSeF jest kwota netto. Po wyłączeniu liczy się kwota brutto."
+        >
+          <Switch
+            id="prof-vat"
+            checked={draft.isVatPayer}
+            onCheckedChange={(checked) => {
+              setNow("isVatPayer", checked);
+            }}
+          />
+        </SettingRow>
+        <SettingRow
+          layout="inline"
+          label="Kasowy PIT"
+          htmlFor="prof-cash"
+          hint="Dodaje znacznik Kasowy_PIT do pliku JPK_EWP."
+        >
+          <Switch
+            id="prof-cash"
+            checked={draft.cashBasisPit}
+            onCheckedChange={(checked) => {
+              setNow("cashBasisPit", checked);
+            }}
+          />
+        </SettingRow>
+      </SettingsSection>
+
+      <SettingsSection
+        title="Składki"
+        description="Stopa wypadkowa i sposób liczenia składki zdrowotnej. Rodzaj składek społecznych wynika z tytułów ubezpieczenia ZUS poniżej."
+      >
+        <SettingRow
+          label="Stopa wypadkowa"
+          htmlFor={FIELDS.accidentPercent.id}
+          hint="Od 0,67 do 3,33%."
+          error={errorOf("accidentPercent")}
+        >
+          <SuffixInput {...textField("accidentPercent")} suffix="%" />
+        </SettingRow>
+        <SettingRow
+          label="Składka zdrowotna"
+          htmlFor="prof-health-method"
+          hint={HEALTH_METHOD_HINTS[draft.healthCalcMethod]}
+        >
+          <SegmentedControl
+            id="prof-health-method"
+            aria-labelledby={settingLabelId("prof-health-method")}
+            value={draft.healthCalcMethod}
+            onValueChange={(value) => {
+              setNow("healthCalcMethod", value);
+            }}
+            options={HEALTH_METHOD_OPTIONS}
+          />
+        </SettingRow>
+        {draft.healthCalcMethod === "simplified" ? (
+          <SettingRow
+            label="Przychód z poprzedniego roku"
+            htmlFor={FIELDS.priorYearRevenue.id}
+            hint="Od niego zależy próg składki zdrowotnej."
+            error={errorOf("priorYearRevenue")}
+          >
+            <SuffixInput
+              id={FIELDS.priorYearRevenue.id}
+              placeholder="150000,00"
+              suffix="zł"
+              value={draft.priorYearRevenue}
+              aria-invalid={errorOf("priorYearRevenue") !== undefined}
+              onChange={(event) => {
+                set("priorYearRevenue", event.target.value);
+              }}
+              onBlur={() => {
+                touch("priorYearRevenue");
+              }}
             />
-          </Field>
-        </CardContent>
-      </Card>
+          </SettingRow>
+        ) : undefined}
+      </SettingsSection>
 
-      <PkdCodesCard fields={pkdCodeFields} />
-
-      <Card>
-        <CardHeader className="flex items-start gap-3">
-          <IconBubble icon={CalculatorIcon} />
-          <div className="grid gap-1.5">
-            <CardTitle>Ryczałt i składki</CardTitle>
-            <CardDescription>
-              Wpływają na wyliczanie zaliczek, kwot przelewów ZUS, kwoty netto/brutto przy imporcie
-              KSeF oraz znacznik Kasowy_PIT. Rodzaj składek ZUS ustawiasz w okresach ZUS poniżej.
-            </CardDescription>
-          </div>
-        </CardHeader>
-        <CardContent className="grid gap-5">
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            <Field label="Rozliczanie ryczałtu" htmlFor="prof-period">
-              <Select
-                id="prof-period"
-                value={settlementPeriod}
-                onValueChange={setSettlementPeriod}
-                options={SETTLEMENT_PERIOD_OPTIONS}
-              />
-            </Field>
-            <Field label="Domyślna stawka ryczałtu" htmlFor="prof-default-rate">
-              <Select
-                id="prof-default-rate"
-                value={defaultRate}
-                onValueChange={setDefaultRate}
-                options={LUMP_SUM_RATE_OPTIONS}
-              />
-            </Field>
-            <Field label="Stopa wypadkowa (%)" htmlFor="prof-accident" hint="Od 0,67% do 3,33%.">
-              <Input
-                id="prof-accident"
-                className="figure"
-                inputMode="decimal"
-                value={accidentPercent}
-                onChange={(event) => setAccidentPercent(event.target.value)}
-              />
-            </Field>
-            <Field
-              label="Sposób opłacania składki zdrowotnej"
-              htmlFor="prof-health-method"
-              className={healthCalcMethod === "simplified" ? undefined : "sm:col-span-2"}
-            >
-              <Select
-                id="prof-health-method"
-                value={healthCalcMethod}
-                onValueChange={setHealthCalcMethod}
-                options={HEALTH_METHOD_OPTIONS}
-              />
-            </Field>
-            {healthCalcMethod === "simplified" ? (
-              <Field label="Przychód z poprzedniego roku (PLN)" htmlFor="prof-prior-rev">
-                <Input
-                  id="prof-prior-rev"
-                  className="figure"
-                  inputMode="decimal"
-                  placeholder="150000,00"
-                  value={priorYearRevenue}
-                  onChange={(event) => setPriorYearRevenue(event.target.value)}
-                />
-              </Field>
-            ) : undefined}
-          </div>
-
-          <div className="grid gap-3 sm:grid-cols-2">
-            <OptionRow
-              title="Czynny podatnik VAT"
-              checked={isVatPayer}
-              onCheckedChange={setIsVatPayer}
-            >
-              Przychodem z faktury KSeF jest kwota netto. Bez zaznaczenia liczy się kwota brutto.
-            </OptionRow>
-            <OptionRow title="Kasowy PIT" checked={cashBasisPit} onCheckedChange={setCashBasisPit}>
-              Ustawia znacznik Kasowy_PIT w pliku JPK_EWP.
-            </OptionRow>
-          </div>
-        </CardContent>
-      </Card>
-
-      {validationError === undefined ? undefined : <Notice tone="error">{validationError}</Notice>}
-      {failure === undefined ? undefined : <Notice tone="error">{failure}</Notice>}
-      {savedNotice ? <Notice tone="success">Profil podatnika został zapisany.</Notice> : undefined}
-
-      <div className="flex justify-end">
-        <Button type="submit" size="lg" disabled={saveState.waiting}>
-          {saveState.waiting ? "Zapisywanie…" : "Zapisz profil podatnika"}
-        </Button>
-      </div>
-    </form>
+      <AutosaveIndicator
+        state={indicatorState()}
+        blockedBy={namesOf(ALL_FIELDS.filter((field) => errors.has(field)))}
+        failure={accountingFailureMessage(saveState)}
+        onShowBlocked={showBlocked}
+        onRetry={autosave.retry}
+      />
+    </div>
   );
 };
+
+const SectionSkeleton = ({ rows }: { readonly rows: number }) => (
+  <div className="grid grid-cols-1 gap-x-10 gap-y-4 lg:grid-cols-[minmax(0,19rem)_minmax(0,1fr)]">
+    <div className="grid content-start gap-2 px-1 lg:pt-4">
+      <Skeleton className="h-6 w-40 bg-card" />
+      <Skeleton className="h-4 w-56 bg-card" />
+    </div>
+    <Skeleton className="rounded-3xl bg-card" style={{ height: `${String(rows * 4.25)}rem` }} />
+  </div>
+);
 
 export const TaxpayerProfilePage = () => {
   const result = useAtomValue(taxpayerProfile);
@@ -413,20 +486,22 @@ export const TaxpayerProfilePage = () => {
     <AccountingPage
       yearless
       title="Profil podatnika"
-      description="Te dane trafiają do nagłówka JPK_EWP(4), sterują wyliczeniem ryczałtu i składek ZUS oraz importem z KSeF."
+      description="Dane do pliku JPK_EWP oraz ustawienia ryczałtu i składek. Zmiany zapisują się same."
     >
-      {profile === undefined ? (
-        <div className="grid gap-5" aria-busy="true">
-          <Skeleton className="h-80 rounded-3xl bg-card" />
-          <Skeleton className="h-48 rounded-3xl bg-card" />
-          <Skeleton className="h-72 rounded-3xl bg-card" />
-        </div>
-      ) : (
-        <>
-          <TaxpayerProfileForm key={profile?.nip ?? "new"} initial={profile} />
-          <ZusPeriodsCard />
-        </>
-      )}
+      <div className="grid grid-cols-1 gap-10 pt-2 pb-16">
+        {profile === undefined ? (
+          <div className="grid grid-cols-1 gap-10" aria-busy="true">
+            <SectionSkeleton rows={5} />
+            <SectionSkeleton rows={2} />
+            <SectionSkeleton rows={4} />
+          </div>
+        ) : (
+          <>
+            <TaxpayerProfileForm initial={profile} />
+            <ZusPeriodsCard />
+          </>
+        )}
+      </div>
     </AccountingPage>
   );
 };

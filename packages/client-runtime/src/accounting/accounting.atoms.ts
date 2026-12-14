@@ -13,6 +13,7 @@ import type {
 import type { TaxpayerProfileInput } from "@ksiega/domain/accounting/taxpayer-profile";
 import type { NewZusPayment, TaxYear, ZusPaymentId } from "@ksiega/domain/accounting/zus-payment";
 import type { ReplaceZusPeriodsInput } from "@ksiega/domain/accounting/zus-period";
+import { Duration, Effect } from "effect";
 import { Atom } from "effect/reactivity";
 
 import { clientRuntime } from "../atom-runtime/index.ts";
@@ -32,11 +33,20 @@ export const taxpayerProfile = clientRuntime
   .atom(AccountingClient.use((client) => client.getTaxpayerProfile))
   .pipe(Atom.withReactivity(profileKeys));
 
-export const saveTaxpayerProfile = clientRuntime.fn(
-  (input: TaxpayerProfileInput) =>
-    AccountingClient.use((client) => client.saveTaxpayerProfile(input)),
-  { reactivityKeys: [...profileKeys, "taxSummary"] },
-);
+interface SaveTaxpayerProfileRequest {
+  readonly input: TaxpayerProfileInput;
+  readonly delayMs: number;
+}
+
+export const saveTaxpayerProfile = clientRuntime
+  .fn(
+    ({ input, delayMs }: SaveTaxpayerProfileRequest) =>
+      Effect.sleep(Duration.millis(delayMs)).pipe(
+        Effect.andThen(AccountingClient.use((client) => client.saveTaxpayerProfile(input))),
+      ),
+    { reactivityKeys: [...profileKeys, "taxSummary"] },
+  )
+  .pipe(Atom.keepAlive);
 
 export const revenueEntries = Atom.family((year: TaxYear) =>
   clientRuntime
