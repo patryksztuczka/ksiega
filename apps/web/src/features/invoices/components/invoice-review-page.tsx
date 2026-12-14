@@ -28,16 +28,8 @@ import { Button } from "@ksiega/ui/components/button";
 import { Skeleton } from "@ksiega/ui/components/skeleton";
 import { Exit, Match, Option, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
-import {
-  ArrowLeftIcon,
-  ArrowRightIcon,
-  CheckIcon,
-  LoaderCircleIcon,
-  MinusIcon,
-  SendIcon,
-} from "lucide-react";
+import { ArrowLeftIcon, ArrowRightIcon, LoaderCircleIcon, SendIcon } from "lucide-react";
 import { useEffect, useState } from "react";
-import type { ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 
 import { m } from "../../../paraglide/messages.js";
@@ -64,17 +56,13 @@ import {
 } from "./invoice-format.ts";
 import { InvoiceNotFound } from "./invoice-not-found.tsx";
 import { InvoicePaper } from "./invoice-paper.tsx";
+import { OutcomeRow } from "./outcome-row.tsx";
+import type { Outcome } from "./outcome-row.tsx";
 
 const isInvoiceId = Schema.is(InvoiceId);
 
 const BACK_LINK =
   "inline-flex w-fit items-center gap-1.5 rounded-full text-sm font-semibold text-muted-foreground outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/40";
-
-interface Outcome {
-  readonly done: boolean;
-  readonly title: string;
-  readonly detail: ReactNode;
-}
 
 const bookingOutcome = (booking: InvoiceBooking): Outcome =>
   InvoiceBooking.match(booking, {
@@ -195,31 +183,6 @@ const ERRORS_THAT_OUTDATE_THE_REVIEW: ReadonlyArray<string> = [
   "KsefNotConfiguredError",
   "TaxpayerProfileRequiredError",
 ];
-
-const OutcomeRow = ({ done, title, detail }: Outcome) => (
-  <li className="flex gap-3.5 px-5 py-4 sm:px-[22px]">
-    <span
-      aria-hidden="true"
-      className={
-        done
-          ? "mt-0.5 flex size-[22px] shrink-0 items-center justify-center rounded-full bg-success-soft text-success"
-          : "mt-0.5 flex size-[22px] shrink-0 items-center justify-center rounded-full bg-secondary text-muted-foreground"
-      }
-    >
-      {done ? (
-        <CheckIcon className="size-3.5" strokeWidth={3} />
-      ) : (
-        <MinusIcon className="size-3.5" strokeWidth={3} />
-      )}
-    </span>
-    <span className="grid gap-0.5">
-      <b className="text-[14.5px] font-semibold">{title}</b>
-      <span className="text-[13.5px] leading-relaxed text-pretty text-muted-foreground">
-        {detail}
-      </span>
-    </span>
-  </li>
-);
 
 const Issues = ({
   issues,
