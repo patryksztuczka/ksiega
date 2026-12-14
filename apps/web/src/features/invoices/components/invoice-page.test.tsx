@@ -1,4 +1,6 @@
 import {
+  Invoice,
+  InvoiceBooking,
   InvoiceIssue,
   InvoiceReview,
   ItemName,
@@ -6,9 +8,11 @@ import {
   QuantityThousandths,
   UnitPriceMinor,
 } from "@ksiega/domain/accounting/invoice";
+import { CurrencyCode, ExchangeRateScaled, Grosze, IsoDate } from "@ksiega/domain/accounting/money";
+import { ForeignCurrencyBasis } from "@ksiega/domain/accounting/revenue-entry";
 import { screen, waitFor, within } from "@testing-library/react";
 import type { userEvent } from "@testing-library/user-event";
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it, vi } from "vite-plus/test";
 
 import { InvoicePage, NewInvoicePage } from "./invoice-page.tsx";
 import {
@@ -17,8 +21,13 @@ import {
   DRAFT_ID,
   draftOf,
   emptyContent,
+  INVOICE_XML,
+  INVOICE_XML_SHA256,
+  processingInvoice,
+  rejectedDraft,
   renderInvoices,
   savedBuyer,
+  sendingInvoice,
   SENT_ID,
 } from "./invoice-test-kit.tsx";
 
@@ -45,6 +54,7 @@ describe("a new invoice", () => {
     });
 
     expect(await screen.findByText("8/12/2026")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Nowa faktura", level: 2 })).toBeVisible();
     expect(router.state.location.pathname).toMatch(/^\/faktury\/[0-9a-f-]{36}$/u);
     expect(router.state.location.search).toBe("?rok=2026");
     expect(screen.getByLabelText("Jednostka pozycji 1")).toHaveTextContent("godz.");
@@ -78,6 +88,8 @@ describe("a new invoice", () => {
     });
     expect(screen.getByText("500,00 zł", { selector: "b" })).toBeInTheDocument();
     expect(await screen.findByRole("button", { name: "Usuń wersję roboczą" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Faktura 8/12/2026", level: 2 })).toBeVisible();
+    expect(screen.getByText(/^Wersja robocza/u)).toBeVisible();
   });
 
   it("shows an error next to a price it cannot read and still saves the rest", async () => {
@@ -211,7 +223,9 @@ describe("a draft", () => {
     expect(await screen.findByLabelText("Nazwa usługi lub towaru")).toHaveValue("Konsultacje");
     expect(screen.getByLabelText("Ilość")).toHaveValue("3");
     expect(screen.getByLabelText("Cena za godzinę")).toHaveValue("200,00");
-    expect(screen.getByText("7/12/2026")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Faktura 7/12/2026", level: 2 })).toBeVisible();
+    expect(screen.getByText(/^Wersja robocza/u)).toBeVisible();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(screen.getAllByText("600,00 zł")).toHaveLength(2);
 
     await user.click(screen.getByRole("link", { name: "Faktury" }));
@@ -232,7 +246,7 @@ describe("a draft", () => {
     await user.clear(issueDate);
     await user.type(issueDate, "02.01.2027");
 
-    expect(await screen.findByText("1/01/2027")).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Faktura 1/01/2027" })).toBeVisible();
 
     await savedStatus();
 
@@ -242,14 +256,14 @@ describe("a draft", () => {
       { number: "1/01/2027", date: "2027-01-02" },
     ]);
 
-    await user.click(screen.getByRole("button", { name: "zmień" }));
+    await user.click(screen.getByRole("button", { name: "Zmień numer" }));
     await user.clear(screen.getByLabelText("Numer faktury"));
     await user.type(screen.getByLabelText("Numer faktury"), "FV/9");
     await user.clear(issueDate);
     await user.type(issueDate, "14.12.2026");
     await user.tab();
 
-    expect(await screen.findByText("FV/9")).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Faktura FV/9" })).toBeVisible();
 
     await waitFor(() => {
       expect(savedDrafts.at(-1)).toMatchObject({ number: "FV/9", issueDate: "2026-12-14" });
@@ -295,7 +309,7 @@ describe("a draft", () => {
     });
 
     await user.type(await screen.findByLabelText("Nazwa usługi lub towaru"), " i audyt");
-    await user.click(screen.getByRole("button", { name: "Sprawdź fakturę" }));
+    await user.click(screen.getByRole("button", { name: "Sprawdź i wyślij" }));
 
     expect(await screen.findByText("Sprawdzenie faktury")).toBeInTheDocument();
     expect(router.state.location.pathname).toBe(`/faktury/${DRAFT_ID}/sprawdz`);
@@ -303,20 +317,289 @@ describe("a draft", () => {
   });
 });
 
-describe("a sent invoice", () => {
-  it("opens as a read-only document with its status", async () => {
+describe("a draft that KSeF sent back", () => {
+  it("opens for editing with KSeF's reason and what to do next", async () => {
+    renderInvoices({ routes, path: `/faktury/${SENT_ID}?rok=2026`, drafts: [rejectedDraft] });
+
+    const notice = await screen.findByRole("alert");
+
+    expect(notice).toHaveTextContent("KSeF nie przyjął tej faktury");
+    expect(notice).toHaveTextContent(
+      "KSeF odrzucił fakturę (kod 450): Błąd weryfikacji semantyki dokumentu faktury.",
+    );
+    expect(notice).toHaveTextContent("Popraw ją i wyślij jeszcze raz.");
+    expect(within(notice).getByRole("link", { name: "Połączenie z KSeF" })).toHaveAttribute(
+      "href",
+      "/faktury/import?rok=2026",
+    );
+    expect(screen.getByLabelText("Nazwa usługi lub towaru")).toHaveValue("Usługi programistyczne");
+    expect(screen.getByRole("button", { name: "Sprawdź i wyślij" })).toBeEnabled();
+  });
+});
+
+describe("an invoice on its way to KSeF", () => {
+  const steps = () =>
+    within(screen.getByRole("region", { name: "Postęp wysyłki" }))
+      .getAllByRole("listitem")
+      .map((step) => [step.textContent, step.getAttribute("aria-current")]);
+
+  it("shows how far it got and that nothing needs to be done", async () => {
+    renderInvoices({ routes, path: `/faktury/${SENT_ID}?rok=2026`, sent: [processingInvoice] });
+
+    expect(
+      await screen.findByRole("heading", { name: "Faktura 6/12/2026", level: 2 }),
+    ).toBeVisible();
+    expect(steps()).toEqual([
+      ["Wysłana (gotowe)", null],
+      ["KSeF sprawdza (w toku)", "step"],
+      ["Przyjęta (jeszcze nie)", null],
+    ]);
+    expect(screen.getByText(/^Pracownia Kodu sp\. z o\.o\. · 24 000,00 zł/u)).toBeVisible();
+    expect(screen.getByText(/^Nic nie musisz robić\./u)).toBeVisible();
+    expect(screen.getByText("Test")).toBeVisible();
+    expect(screen.queryByLabelText("Nazwa usługi lub towaru")).not.toBeInTheDocument();
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+  });
+
+  it("turns into the accepted invoice when KSeF accepts it, without a reload", async () => {
+    const { checkedInvoices } = renderInvoices({
+      routes,
+      path: `/faktury/${SENT_ID}`,
+      sent: [sendingInvoice],
+      checks: [acceptedInvoice],
+    });
+
+    expect(await screen.findByText("Przyjęta", { selector: "[data-slot=badge]" })).toBeVisible();
+    expect(screen.getByText("5261040828-20261201-ABCDEF-123456-AB")).toBeVisible();
+    expect(screen.queryByRole("region", { name: "Postęp wysyłki" })).not.toBeInTheDocument();
+    expect(checkedInvoices).toEqual([SENT_ID]);
+  });
+
+  it("opens the draft again with KSeF's reason when KSeF rejects it", async () => {
     renderInvoices({
+      routes,
+      path: `/faktury/${SENT_ID}`,
+      sent: [processingInvoice],
+      checks: [rejectedDraft],
+    });
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "KSeF odrzucił fakturę (kod 450): Błąd weryfikacji semantyki dokumentu faktury.",
+    );
+    expect(screen.getByLabelText("Nazwa usługi lub towaru")).toHaveValue("Usługi programistyczne");
+  });
+
+  it("shows a failed attempt as it is and checks again on request", async () => {
+    const failed = Invoice.cases.Sending.make({
+      ...sendingInvoice,
+      lastFailure: "KSeF nie odpowiedział w 30 s",
+    });
+
+    const { user, checkedInvoices } = renderInvoices({
+      routes,
+      path: `/faktury/${SENT_ID}?rok=2026`,
+      sent: [failed],
+      checks: [failed, processingInvoice],
+    });
+
+    const notice = await screen.findByRole("status");
+
+    expect(notice).toHaveTextContent("KSeF nie odpowiedział w 30 s");
+    expect(notice).toHaveTextContent(
+      "Aplikacja spróbuje ponownie sama. Nie wystawiaj tej faktury drugi raz w innym programie.",
+    );
+    expect(within(notice).getByRole("link", { name: "Połączenie z KSeF" })).toHaveAttribute(
+      "href",
+      "/faktury/import?rok=2026",
+    );
+    expect(screen.queryByText(/^Nic nie musisz robić\./u)).not.toBeInTheDocument();
+    expect(screen.getByText(/Ta strona próbuje dalej sama i pokaże wynik\./u)).toBeVisible();
+    expect(steps()[0]).toEqual(["Wysłana (w toku)", "step"]);
+
+    await waitFor(() => {
+      expect(checkedInvoices).toHaveLength(1);
+    });
+    await user.click(screen.getByRole("button", { name: "Sprawdź teraz" }));
+
+    await waitFor(() => {
+      expect(steps()[1]).toEqual(["KSeF sprawdza (w toku)", "step"]);
+    });
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+  });
+});
+
+describe("an invoice that KSeF accepted", () => {
+  const acceptedOnProduction = (booking: InvoiceBooking) =>
+    Invoice.cases.Accepted.make({ ...acceptedInvoice, booking, ksefEnvironment: "prod" });
+
+  it("shows the document with its KSeF Number, the acceptance date and the test marker", async () => {
+    renderInvoices({ routes, path: `/faktury/${SENT_ID}`, sent: [acceptedInvoice] });
+
+    const paper = await screen.findByRole("article", { name: "Faktura 6/12/2026" });
+
+    expect(within(paper).getByText("5261040828-20261201-ABCDEF-123456-AB")).toBeVisible();
+    expect(within(paper).getByText(/Przyjęta w KSeF 14\.12\.2026/u)).toBeVisible();
+    expect(within(paper).getByText("Faktura próbna · środowisko testowe KSeF")).toBeVisible();
+    expect(screen.getByText("Test")).toBeVisible();
+    expect(screen.queryByLabelText("Nazwa usługi lub towaru")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Sprawdź/u })).not.toBeInTheDocument();
+    expect(
+      await within(paper).findByRole("link", { name: "Sprawdź tę fakturę w KSeF" }),
+    ).toHaveAttribute(
+      "href",
+      `https://qr-test.ksef.mf.gov.pl/invoice/5261040828/01-12-2026/${INVOICE_XML_SHA256}`,
+    );
+  });
+
+  it("says where the revenue was booked and links to the register", async () => {
+    renderInvoices({
+      routes,
+      path: `/faktury/${SENT_ID}?rok=2026`,
+      sent: [acceptedOnProduction(acceptedInvoice.booking)],
+    });
+
+    expect(await screen.findByText("Przychód jest w ewidencji")).toBeVisible();
+    expect(screen.getByText(/24 000,00 zł z datą 30\.11\.2026, stawka 12%\./u)).toBeVisible();
+    expect(screen.getByRole("link", { name: "Otwórz ewidencję" })).toHaveAttribute(
+      "href",
+      "/ewidencja?rok=2026",
+    );
+    expect(screen.queryByText("Test")).not.toBeInTheDocument();
+    expect(screen.queryByText(/Faktura próbna/u)).not.toBeInTheDocument();
+  });
+
+  it("shows the NBP rate behind the PLN amount of a foreign invoice", async () => {
+    renderInvoices({
+      routes,
+      path: `/faktury/${SENT_ID}`,
+      sent: [
+        acceptedOnProduction(
+          InvoiceBooking.cases.Planned.make({
+            revenueDate: IsoDate.make("2026-11-30"),
+            lumpSumRate: "12",
+            amountGrosze: Grosze.make(1_617_579),
+            foreignCurrency: ForeignCurrencyBasis.make({
+              currency: CurrencyCode.make("EUR"),
+              originalAmountMinor: Grosze.make(382_000),
+              exchangeRateScaled: ExchangeRateScaled.make(42_345),
+              exchangeRateDate: IsoDate.make("2026-11-27"),
+              exchangeRateTable: "231/A/NBP/2026",
+            }),
+          }),
+        ),
+      ],
+    });
+
+    expect(
+      await screen.findByText(
+        /Przeliczone z 3 820,00 EUR po kursie NBP 4,2345 z 27\.11\.2026 \(tabela 231\/A\/NBP\/2026\)\./u,
+      ),
+    ).toBeVisible();
+  });
+
+  it.each([
+    {
+      reason: "test_environment",
+      title: "Przychodu nie ma w ewidencji",
+      detail: /To była próba, więc faktura nie liczy się jako sprzedaż/u,
+    },
+    {
+      reason: "cash_basis_pit",
+      title: "Przychód trafi do ewidencji po zapłacie",
+      detail: /Gdy nabywca zapłaci, dodaj wpis ręcznie, z datą zapłaty i numerem KSeF/u,
+    },
+  ] as const)("says why nothing was booked: $reason", async ({ reason, title, detail }) => {
+    renderInvoices({
+      routes,
+      path: `/faktury/${SENT_ID}`,
+      sent: [acceptedOnProduction(InvoiceBooking.cases.Skipped.make({ reason }))],
+    });
+
+    expect(await screen.findByText(title)).toBeVisible();
+    expect(screen.getByText(detail)).toBeVisible();
+    expect(screen.queryByText("Przychód jest w ewidencji")).not.toBeInTheDocument();
+  });
+
+  it("prints the invoice and downloads the exact XML file under its name", async () => {
+    const print = vi.spyOn(globalThis, "print").mockImplementation(() => undefined);
+    const files: Array<Blob> = [];
+    const names: Array<string> = [];
+
+    URL.createObjectURL = (file) => {
+      if (file instanceof Blob) files.push(file);
+
+      return "blob:faktura";
+    };
+
+    URL.revokeObjectURL = () => undefined;
+
+    const click = vi
+      .spyOn(HTMLAnchorElement.prototype, "click")
+      .mockImplementation(function download(this: HTMLAnchorElement) {
+        names.push(this.download);
+      });
+
+    const { user } = renderInvoices({
       routes,
       path: `/faktury/${SENT_ID}`,
       sent: [acceptedInvoice],
     });
 
-    expect(
-      await screen.findByRole("heading", { name: "Faktura 6/12/2026", level: 2 }),
-    ).toBeVisible();
-    expect(screen.getByText("Przyjęta")).toBeInTheDocument();
-    expect(screen.getByText("5261040828-20261201-ABCDEF-123456-AB")).toBeInTheDocument();
-    expect(screen.queryByLabelText("Nazwa usługi lub towaru")).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Sprawdź fakturę" })).not.toBeInTheDocument();
+    await screen.findByRole("link", { name: "Sprawdź tę fakturę w KSeF" });
+    await user.click(screen.getByRole("button", { name: "Drukuj lub zapisz PDF" }));
+    await user.click(screen.getByRole("button", { name: "Pobierz XML" }));
+
+    expect(print).toHaveBeenCalledOnce();
+    expect(names).toEqual(["faktura-6-12-2026.xml"]);
+    expect(await files[0]?.text()).toBe(INVOICE_XML);
+
+    print.mockRestore();
+    click.mockRestore();
+  });
+
+  it("starts a similar invoice with the same buyer and lines, today's dates and a new number", async () => {
+    const { user, router, savedDrafts, savedStatus } = renderInvoices({
+      routes,
+      path: `/faktury/${SENT_ID}?rok=2026`,
+      sent: [acceptedInvoice],
+    });
+
+    await user.click(await screen.findByRole("link", { name: "Wystaw podobną" }));
+
+    expect(await screen.findByLabelText("Nazwa usługi lub towaru")).toHaveValue(
+      "Usługi programistyczne",
+    );
+    expect(screen.getByRole("heading", { name: "Nowa faktura", level: 2 })).toBeVisible();
+    expect(await screen.findByText("8/12/2026")).toBeVisible();
+    expect(screen.getByLabelText("Ilość")).toHaveValue("160");
+    expect(screen.getByLabelText("Cena za godzinę")).toHaveValue("150,00");
+    expect(screen.getByText("Pracownia Kodu sp. z o.o.")).toBeVisible();
+    expect(screen.getByLabelText("Data wystawienia")).toHaveValue("14.12.2026");
+    expect(router.state.location.pathname).not.toBe(`/faktury/${SENT_ID}`);
+    expect(savedDrafts).toEqual([]);
+
+    await user.type(screen.getByLabelText("Ilość"), "0");
+    await savedStatus();
+
+    expect(savedDrafts.at(-1)).toMatchObject({
+      number: "8/12/2026",
+      issueDate: "2026-12-14",
+      saleDate: "2026-12-14",
+      paymentDueDate: "2026-12-28",
+      buyerId: BUYER_ID,
+      buyer: { name: "Pracownia Kodu sp. z o.o." },
+      vatTreatment: "exempt",
+      currency: "PLN",
+      items: [
+        {
+          name: "Usługi programistyczne",
+          quantity: 1_600_000,
+          unit: "godz.",
+          unitPriceMinor: 15_000,
+        },
+      ],
+      notes: null,
+      paidOn: null,
+    });
   });
 });

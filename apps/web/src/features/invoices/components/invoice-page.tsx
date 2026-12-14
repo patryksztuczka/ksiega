@@ -1,34 +1,21 @@
 import { useAtomRefresh, useAtomSet } from "@effect/atom-react";
 import { invoice, newInvoiceId, taxpayerProfile } from "@ksiega/client-runtime/accounting";
 import { InvoiceNotFoundError } from "@ksiega/domain/accounting/accounting.errors";
-import { Invoice, InvoiceId } from "@ksiega/domain/accounting/invoice";
-import { Badge } from "@ksiega/ui/components/badge";
+import { draftContentOf, Invoice, InvoiceId } from "@ksiega/domain/accounting/invoice";
 import { Skeleton } from "@ksiega/ui/components/skeleton";
 import { localToday } from "@ksiega/ui/lib/calendar";
 import { Exit, Option, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
-import { ArrowLeftIcon } from "lucide-react";
 import { useEffect, useState } from "react";
-import { Link, useLocation, useNavigate, useParams } from "react-router";
+import { useLocation, useNavigate, useParams, useSearchParams } from "react-router";
 
 import { useCachedAtomValue } from "../../../shared/data/use-cached-atom-value.ts";
-import { Notice } from "../../../shared/feedback/notice.tsx";
-import {
-  FailureNotice,
-  useAccountingPrefetch,
-  useSelectedTaxYear,
-} from "../../accounting/index.ts";
+import { FailureNotice, useAccountingPrefetch } from "../../accounting/index.ts";
+import { AcceptedInvoice } from "./accepted-invoice.tsx";
 import { InvoiceComposer } from "./invoice-composer.tsx";
-import {
-  failureMessage,
-  formatChangedAt,
-  isTestEnvironment,
-  KSEF_ENVIRONMENT_NAMES,
-  sentStatus,
-} from "./invoice-format.ts";
-import type { SentInvoice } from "./invoice-format.ts";
+import { failureMessage, SIMILAR_TO_PARAM } from "./invoice-format.ts";
 import { InvoiceNotFound } from "./invoice-not-found.tsx";
-import { InvoicePaper } from "./invoice-paper.tsx";
+import { InvoiceProgress } from "./invoice-progress.tsx";
 
 const isInvoiceId = Schema.is(InvoiceId);
 
@@ -43,71 +30,27 @@ const ComposerSkeleton = () => (
   </div>
 );
 
-const sentProgress = (sent: SentInvoice): string | undefined =>
-  Invoice.match(sent, {
-    Draft: () => undefined,
-    Sending: () => "Faktura czeka na wysłanie do KSeF. Nie da się jej już zmienić.",
-    Processing: ({ submission }) =>
-      `KSeF dostał fakturę ${formatChangedAt(submission.submittedAt)} i ją sprawdza.`,
-    Accepted: ({ acceptedAt }) => `KSeF przyjął fakturę ${formatChangedAt(acceptedAt)}.`,
-  });
+type ComposerProps = Parameters<typeof InvoiceComposer>[0];
 
-const lastFailureOf = (sent: SentInvoice): string | null =>
-  Invoice.match(sent, {
-    Draft: () => null,
-    Sending: ({ lastFailure }) => lastFailure,
-    Processing: ({ lastFailure }) => lastFailure,
-    Accepted: () => null,
-  });
+const SimilarInvoiceComposer = ({
+  templateId,
+  ...composer
+}: ComposerProps & { readonly templateId: InvoiceId }) => {
+  const result = useCachedAtomValue(invoice(templateId));
+  const template = AsyncResult.value(result);
+  const loading = Option.isNone(template) && (result.waiting || AsyncResult.isInitial(result));
 
-const SentInvoiceSummary = ({ sent }: { readonly sent: SentInvoice }) => {
-  const { year } = useSelectedTaxYear();
-  const status = sentStatus(sent);
-  const lastFailure = lastFailureOf(sent);
-
-  return (
-    <div className="mx-auto grid w-full max-w-[640px] grid-cols-1 gap-7 pb-16">
-      <div className="grid gap-4">
-        <Link
-          to={`/faktury?rok=${String(year)}`}
-          className="inline-flex w-fit items-center gap-1.5 rounded-full text-sm font-semibold text-muted-foreground outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/40"
-        >
-          <ArrowLeftIcon aria-hidden="true" className="size-4" />
-          Faktury
-        </Link>
-        <div className="grid gap-3">
-          <h2 className="text-[32px] leading-[1.1] font-semibold tracking-tight break-words sm:text-[40px]">
-            Faktura {sent.document.number}
-          </h2>
-          <div className="flex flex-wrap items-center gap-1.5">
-            <Badge tone={status.tone}>{status.label}</Badge>
-            {isTestEnvironment(sent.ksefEnvironment) ? (
-              <Badge tone="warning">Test</Badge>
-            ) : undefined}
-          </div>
-          <p className="text-[15px] leading-relaxed text-pretty text-muted-foreground">
-            {sentProgress(sent)}
-            {isTestEnvironment(sent.ksefEnvironment)
-              ? ` Wysłana na ${KSEF_ENVIRONMENT_NAMES[sent.ksefEnvironment]}.`
-              : undefined}
-          </p>
-          {Invoice.guards.Accepted(sent) ? (
-            <p className="text-sm text-muted-foreground">
-              Numer KSeF{" "}
-              <span className="font-mono text-[13px] break-all text-foreground">
-                {sent.ksefNumber}
-              </span>
-            </p>
-          ) : undefined}
-        </div>
-      </div>
-
-      {lastFailure === null ? undefined : (
-        <Notice tone="warning">Ostatnia próba się nie powiodła: {lastFailure}</Notice>
+  return composer.draft === undefined && loading ? (
+    <ComposerSkeleton />
+  ) : (
+    <InvoiceComposer
+      {...composer}
+      template={Option.getOrUndefined(
+        Option.map(template, (found) =>
+          Invoice.guards.Draft(found) ? found.content : draftContentOf(found),
+        ),
       )}
-
-      <InvoicePaper document={sent.document} />
-    </div>
+    />
   );
 };
 
@@ -116,12 +59,14 @@ const OpenInvoice = ({ id }: { readonly id: InvoiceId }) => {
   const result = useCachedAtomValue(invoiceAtom);
   const profileResult = useCachedAtomValue(taxpayerProfile);
   const refresh = useAtomRefresh(invoiceAtom);
+  const [searchParams] = useSearchParams();
   const [today] = useState(localToday);
   const [editedVersion, setEditedVersion] = useState<string | undefined>(undefined);
 
   const found = Option.getOrUndefined(AsyncResult.value(result));
   const missing = Option.exists(AsyncResult.error(result), isInvoiceNotFound);
   const profile = Option.getOrUndefined(AsyncResult.value(profileResult));
+  const templateId = searchParams.get(SIMILAR_TO_PARAM);
 
   if (profile === undefined || (found === undefined && !missing)) {
     const failure = result.waiting ? undefined : failureMessage(result);
@@ -135,22 +80,30 @@ const OpenInvoice = ({ id }: { readonly id: InvoiceId }) => {
     );
   }
 
-  if (found !== undefined && !Invoice.guards.Draft(found))
-    return <SentInvoiceSummary sent={found} />;
+  if (found !== undefined && !Invoice.guards.Draft(found)) {
+    return Invoice.guards.Accepted(found) ? (
+      <AcceptedInvoice invoice={found} />
+    ) : (
+      <InvoiceProgress invoice={found} />
+    );
+  }
 
   const version = found === undefined ? "new" : `${String(found.revision)}`;
 
-  return (
-    <InvoiceComposer
-      key={editedVersion ?? version}
-      id={id}
-      draft={found}
-      profile={profile}
-      today={today}
-      onEdited={() => {
-        setEditedVersion((current) => current ?? version);
-      }}
-    />
+  const composer: ComposerProps = {
+    id,
+    draft: found,
+    profile,
+    today,
+    onEdited: () => {
+      setEditedVersion((current) => current ?? version);
+    },
+  };
+
+  return isInvoiceId(templateId) ? (
+    <SimilarInvoiceComposer key={editedVersion ?? version} templateId={templateId} {...composer} />
+  ) : (
+    <InvoiceComposer key={editedVersion ?? version} {...composer} />
   );
 };
 

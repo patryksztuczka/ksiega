@@ -5,7 +5,12 @@ import {
   suggestInvoiceNumber,
 } from "@ksiega/client-runtime/accounting";
 import { formatBankAccountNumber } from "@ksiega/domain/accounting/bank-account";
-import type { InvoiceDraft, InvoiceId } from "@ksiega/domain/accounting/invoice";
+import type {
+  InvoiceDraft,
+  InvoiceDraftContent,
+  InvoiceId,
+} from "@ksiega/domain/accounting/invoice";
+import type { LumpSumRate } from "@ksiega/domain/accounting/money";
 import type { TaxpayerProfile } from "@ksiega/domain/accounting/taxpayer-profile";
 import { Button } from "@ksiega/ui/components/button";
 import { ConfirmDialog } from "@ksiega/ui/components/confirm-dialog";
@@ -45,6 +50,7 @@ import {
   PaymentDue,
   paymentDueDateOf,
   resolveInvoiceForm,
+  similarInvoiceForm,
   suggestedNumberArrival,
   suggestedNumberFailure,
   totalMinorOf,
@@ -105,23 +111,38 @@ const Section = ({ title, children }: { readonly title: string; readonly childre
 interface InvoiceComposerProps {
   readonly id: InvoiceId;
   readonly draft: InvoiceDraft | undefined;
+  readonly template?: InvoiceDraftContent | undefined;
   readonly profile: TaxpayerProfile | null;
   readonly today: string;
   readonly onEdited: () => void;
 }
 
-export const InvoiceComposer = ({ id, draft, profile, today, onEdited }: InvoiceComposerProps) => {
+const formAtOpening = (
+  { draft, template, today }: Pick<InvoiceComposerProps, "draft" | "template" | "today">,
+  lumpSumRate: LumpSumRate,
+): InvoiceForm => {
+  if (draft !== undefined) return formOfInvoiceDraft(draft.content, lumpSumRate);
+
+  return template === undefined
+    ? newInvoiceForm({ today, lumpSumRate })
+    : similarInvoiceForm(template, { today, lumpSumRate });
+};
+
+export const InvoiceComposer = ({
+  id,
+  draft,
+  template,
+  profile,
+  today,
+  onEdited,
+}: InvoiceComposerProps) => {
   const navigate = useNavigate();
   const targetId = useLocation().hash.slice(1);
   const { year } = useSelectedTaxYear();
   const yearQuery = `?rok=${String(year)}`;
   const defaultRate = profile?.defaultRate ?? RATE_WITHOUT_PROFILE;
 
-  const [form, setForm] = useState(() =>
-    draft === undefined
-      ? newInvoiceForm({ today, lumpSumRate: defaultRate })
-      : formOfInvoiceDraft(draft.content, defaultRate),
-  );
+  const [form, setForm] = useState(() => formAtOpening({ draft, template, today }, defaultRate));
 
   const [savedFingerprint] = useState(() =>
     draft === undefined ? undefined : draftFingerprint(draft.content),
@@ -245,8 +266,10 @@ export const InvoiceComposer = ({ id, draft, profile, today, onEdited }: Invoice
         </Link>
         <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
           <div className="grid min-w-0 gap-1.5">
-            <h2 className="text-[32px] leading-[1.1] font-semibold tracking-tight sm:text-[40px]">
-              Nowa faktura
+            <h2 className="text-[32px] leading-[1.1] font-semibold tracking-tight break-words sm:text-[40px]">
+              {stored
+                ? `Faktura ${awaitingNumber ? "…" : numberText || "bez numeru"}`
+                : "Nowa faktura"}
             </h2>
             {numberOpen || (numberText === "" && !awaitingNumber) ? (
               <Field
@@ -277,13 +300,17 @@ export const InvoiceComposer = ({ id, draft, profile, today, onEdited }: Invoice
               </Field>
             ) : (
               <p className="text-[15px] text-muted-foreground">
-                Numer{" "}
-                <b className="figure font-semibold text-foreground">
-                  {awaitingNumber ? "…" : numberText}
-                </b>
+                {stored ? undefined : (
+                  <>
+                    Numer{" "}
+                    <b className="figure font-semibold text-foreground">
+                      {awaitingNumber ? "…" : numberText}
+                    </b>
+                  </>
+                )}
                 {awaitingNumber ? undefined : (
                   <>
-                    {" · "}
+                    {stored ? undefined : " · "}
                     <button
                       type="button"
                       className={cn(QUIET_LINK, "text-foreground")}
@@ -291,7 +318,7 @@ export const InvoiceComposer = ({ id, draft, profile, today, onEdited }: Invoice
                         setNumberOpen(true);
                       }}
                     >
-                      zmień
+                      {stored ? "Zmień numer" : "zmień"}
                     </button>
                   </>
                 )}
@@ -306,8 +333,20 @@ export const InvoiceComposer = ({ id, draft, profile, today, onEdited }: Invoice
       </div>
 
       {draft?.rejection ? (
-        <Notice tone="error">
-          KSeF odesłał tę fakturę: {draft.rejection.reason} Popraw ją i wyślij jeszcze raz.
+        <Notice
+          tone="error"
+          action={
+            <Button asChild variant="outline" size="sm">
+              <Link to={`/faktury/import${yearQuery}`}>Połączenie z KSeF</Link>
+            </Button>
+          }
+        >
+          <p className="font-semibold">KSeF nie przyjął tej faktury</p>
+          <p className="mt-1">{draft.rejection.reason}</p>
+          <p className="mt-1">
+            Faktura wróciła do wersji roboczej. Popraw ją i wyślij jeszcze raz. Jeśli powodem jest
+            token albo jego uprawnienia, zmień token w połączeniu z KSeF.
+          </p>
         </Notice>
       ) : undefined}
 
@@ -670,7 +709,7 @@ export const InvoiceComposer = ({ id, draft, profile, today, onEdited }: Invoice
           disabled={leaving}
           onClick={() => void review()}
         >
-          Sprawdź fakturę
+          Sprawdź i wyślij
           <ArrowRightIcon aria-hidden="true" />
         </Button>
       </div>

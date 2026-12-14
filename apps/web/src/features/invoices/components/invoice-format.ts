@@ -181,6 +181,8 @@ export const KSEF_ENVIRONMENT_NAMES = {
   prod: "środowisko produkcyjne",
 } satisfies Record<KsefEnvironment, string>;
 
+export const SIMILAR_TO_PARAM = "wzor";
+
 export const INVOICE_FIELD_IDS = {
   number: "inv-number",
   buyer: "inv-buyer",
