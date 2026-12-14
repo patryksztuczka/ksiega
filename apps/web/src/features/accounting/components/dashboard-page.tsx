@@ -218,8 +218,8 @@ export const DashboardPage = () => {
             </Button>
           }
         >
-          Uzupełnij profil podatnika (NIP, urząd skarbowy, okresy ZUS), aby wyliczenia, eksport
-          JPK_EWP(4) i import z KSeF działały poprawnie.
+          Uzupełnij profil podatnika (NIP, urząd skarbowy, tytuły ubezpieczenia ZUS), aby
+          wyliczenia, eksport JPK_EWP(4) i import z KSeF działały poprawnie.
         </Notice>
       ) : undefined}
 

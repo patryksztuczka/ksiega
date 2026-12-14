@@ -38,7 +38,7 @@ const renderCard = (
 const suggestFrom = async (businessStartDate: string) => {
   const user = userEvent.setup();
 
-  await user.click(await screen.findByRole("button", { name: "Ustaw okresy ZUS" }));
+  await user.click(await screen.findByRole("button", { name: "Ustaw tytuły ubezpieczenia" }));
   await user.type(screen.getByLabelText("Data rozpoczęcia działalności"), businessStartDate);
   await user.click(screen.getByLabelText("Korzystałem z ulgi na start"));
   await user.click(screen.getByLabelText("Korzystałem z preferencyjnego ZUS"));
@@ -64,17 +64,23 @@ describe("ZusPeriodsCard", () => {
     const rows = screen.getAllByRole("listitem");
 
     expect(rows).toHaveLength(3);
-    expect(within(rows[0]!).getByLabelText("Rodzaj")).toHaveTextContent("Ulga na start");
+    expect(within(rows[0]!).getByLabelText("Tytuł ubezpieczenia")).toHaveTextContent(
+      "Ulga na start",
+    );
     expect(within(rows[0]!).getByLabelText("Od")).toHaveValue("15.03.2025");
     expect(within(rows[0]!).getByLabelText("Do")).toHaveValue("30.09.2025");
-    expect(within(rows[1]!).getByLabelText("Rodzaj")).toHaveTextContent("Preferencyjny ZUS");
+    expect(within(rows[1]!).getByLabelText("Tytuł ubezpieczenia")).toHaveTextContent(
+      "Preferencyjny ZUS",
+    );
     expect(within(rows[1]!).getByLabelText("Od")).toHaveValue("01.10.2025");
-    expect(within(rows[2]!).getByLabelText("Rodzaj")).toHaveTextContent("Pełny ZUS");
+    expect(within(rows[2]!).getByLabelText("Tytuł ubezpieczenia")).toHaveTextContent("Pełny ZUS");
     expect(within(rows[2]!).getByLabelText("Do")).toHaveValue("");
 
-    await user.click(screen.getByRole("button", { name: "Zapisz okresy ZUS" }));
+    await user.click(screen.getByRole("button", { name: "Zapisz tytuły ubezpieczenia" }));
 
-    expect(await screen.findByText("Okresy ZUS zostały zapisane.")).toBeInTheDocument();
+    expect(
+      await screen.findByText("Tytuły ubezpieczenia ZUS zostały zapisane."),
+    ).toBeInTheDocument();
     expect(saved[0]?.periods.map((period) => [period.regime, period.endDate])).toEqual([
       ["ulga_na_start", "2025-09-30"],
       ["preferential", "2027-09-30"],
@@ -94,7 +100,7 @@ describe("ZusPeriodsCard", () => {
 
     const user = await suggestFrom("15.03.2025");
 
-    await user.click(screen.getByRole("button", { name: "Zapisz okresy ZUS" }));
+    await user.click(screen.getByRole("button", { name: "Zapisz tytuły ubezpieczenia" }));
 
     expect(
       await screen.findByText(/okres od 2025-03-15 i okres od 2025-09-01/),
@@ -114,7 +120,7 @@ describe("ZusPeriodsCard", () => {
 
     const user = userEvent.setup();
 
-    await user.click(await screen.findByRole("button", { name: "Ustaw okresy ZUS" }));
+    await user.click(await screen.findByRole("button", { name: "Ustaw tytuły ubezpieczenia" }));
     await user.click(screen.getByRole("button", { name: "Dodaj okres" }));
 
     const period = screen.getByRole("listitem");
@@ -126,9 +132,11 @@ describe("ZusPeriodsCard", () => {
 
     expect(within(period).getByLabelText("Od")).toHaveValue("15.02.2026");
 
-    await user.click(screen.getByRole("button", { name: "Zapisz okresy ZUS" }));
+    await user.click(screen.getByRole("button", { name: "Zapisz tytuły ubezpieczenia" }));
 
-    expect(await screen.findByText("Okresy ZUS zostały zapisane.")).toBeInTheDocument();
+    expect(
+      await screen.findByText("Tytuły ubezpieczenia ZUS zostały zapisane."),
+    ).toBeInTheDocument();
     expect(saved[0]?.periods[0]?.startDate).toBe("2026-02-15");
   });
 
@@ -145,12 +153,12 @@ describe("ZusPeriodsCard", () => {
 
     const user = userEvent.setup();
 
-    await user.click(await screen.findByRole("button", { name: "Ustaw okresy ZUS" }));
+    await user.click(await screen.findByRole("button", { name: "Ustaw tytuły ubezpieczenia" }));
     await user.click(screen.getByRole("button", { name: "Dodaj okres" }));
-    await user.click(screen.getByLabelText("Rodzaj"));
+    await user.click(screen.getByLabelText("Tytuł ubezpieczenia"));
     await user.click(await screen.findByRole("option", { name: "Mały ZUS Plus" }));
     await user.type(screen.getByLabelText("Od"), "01.01.2026");
-    await user.click(screen.getByRole("button", { name: "Zapisz okresy ZUS" }));
+    await user.click(screen.getByRole("button", { name: "Zapisz tytuły ubezpieczenia" }));
 
     expect(
       await screen.findByText(/Podaj miesięczną podstawę Małego ZUS Plus/),
@@ -158,9 +166,11 @@ describe("ZusPeriodsCard", () => {
     expect(saved).toHaveLength(0);
 
     await user.type(screen.getByLabelText("Podstawa Mały ZUS Plus (PLN)"), "2500,50");
-    await user.click(screen.getByRole("button", { name: "Zapisz okresy ZUS" }));
+    await user.click(screen.getByRole("button", { name: "Zapisz tytuły ubezpieczenia" }));
 
-    expect(await screen.findByText("Okresy ZUS zostały zapisane.")).toBeInTheDocument();
+    expect(
+      await screen.findByText("Tytuły ubezpieczenia ZUS zostały zapisane."),
+    ).toBeInTheDocument();
     expect(saved[0]?.periods[0]?.customSocialBaseGrosze).toBe(250_050);
   });
 });

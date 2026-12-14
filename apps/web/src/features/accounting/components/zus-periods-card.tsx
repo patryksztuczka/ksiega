@@ -4,13 +4,7 @@ import { formatGroszeDecimal } from "@ksiega/domain/accounting/money";
 import type { ZusPeriod, ZusRegime } from "@ksiega/domain/accounting/zus-period";
 import { Badge } from "@ksiega/ui/components/badge";
 import { Button } from "@ksiega/ui/components/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@ksiega/ui/components/card";
+import { SettingsSection } from "@ksiega/ui/components/settings";
 import { Sheet, SheetContent } from "@ksiega/ui/components/sheet";
 import { Skeleton } from "@ksiega/ui/components/skeleton";
 import { cn } from "@ksiega/ui/lib/utils";
@@ -29,7 +23,6 @@ import {
   zusRegimeLabel,
 } from "./accounting-format.ts";
 import { FailureNotice } from "./failure-notice.tsx";
-import { IconBubble } from "./stat-card.tsx";
 import { zusTimeline } from "./zus-timeline.ts";
 import type { ZusPeriodStatus, ZusTimelineSegment } from "./zus-timeline.ts";
 
@@ -123,12 +116,12 @@ const PeriodsOverview = ({ periods }: { readonly periods: ReadonlyArray<ZusPerio
   return (
     <div className="grid grid-cols-1 gap-5">
       <Timeline segments={segments} todayPosition={todayPosition} />
-      <ul className="divide-y border-t">
+      <ul className="divide-y divide-border/70 border-t border-border/70">
         {segments.map(({ period, status }, index) => (
           <li
             key={period.startDate}
-            aria-label={`Okres ZUS ${String(index + 1)}`}
-            className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3.5 gap-y-1 px-1 py-3.5 md:grid-cols-[auto_13rem_17rem_1fr_auto]"
+            aria-label={`Okres ${String(index + 1)}`}
+            className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3.5 gap-y-1 px-1 py-3.5 md:grid-cols-[auto_12rem_15rem_1fr_auto]"
           >
             <span
               aria-hidden="true"
@@ -165,52 +158,54 @@ export const ZusPeriodsCard = () => {
   };
 
   return (
-    <Card>
-      <CardHeader className="flex flex-wrap items-start gap-3">
-        <IconBubble icon={CalendarRangeIcon} />
-        <div className="grid min-w-0 flex-1 basis-64 gap-1.5">
-          <CardTitle>Okresy ZUS</CardTitle>
-          <CardDescription>Który rodzaj składek ZUS obowiązuje od kiedy do kiedy.</CardDescription>
+    <>
+      <SettingsSection
+        title="Tytuły ubezpieczenia ZUS"
+        description="Na jakich zasadach opłacasz składki w kolejnych okresach: ulga na start, preferencyjny ZUS, Mały ZUS Plus albo pełny ZUS."
+        action={
+          periods === undefined || periods.length === 0 ? undefined : (
+            <Button type="button" variant="outline" size="sm" onClick={startEditing}>
+              <PencilIcon aria-hidden="true" />
+              Edytuj
+            </Button>
+          )
+        }
+      >
+        <div className="grid grid-cols-1 gap-4 p-5 sm:p-6">
+          {failure !== undefined && periods === undefined ? (
+            <FailureNotice message={failure} onRetry={refresh} />
+          ) : periods === undefined ? (
+            <div className="grid gap-3" aria-busy="true">
+              <Skeleton className="h-11" />
+              <Skeleton className="h-28" />
+            </div>
+          ) : periods.length === 0 ? (
+            <EmptyState
+              icon={CalendarRangeIcon}
+              title="Nie ustawiono tytułów ubezpieczenia"
+              actions={
+                <Button type="button" onClick={startEditing}>
+                  Ustaw tytuły ubezpieczenia
+                </Button>
+              }
+            >
+              Bez nich aplikacja nie policzy składek. Wystarczy data rozpoczęcia działalności, a
+              okresy ulgi na start i preferencyjnego ZUS ułożą się same.
+            </EmptyState>
+          ) : (
+            <PeriodsOverview periods={periods} />
+          )}
+          {savedNotice ? (
+            <Notice tone="success">Tytuły ubezpieczenia ZUS zostały zapisane.</Notice>
+          ) : undefined}
         </div>
-        {periods === undefined || periods.length === 0 ? undefined : (
-          <Button type="button" variant="secondary" onClick={startEditing}>
-            <PencilIcon aria-hidden="true" />
-            Edytuj okresy
-          </Button>
-        )}
-      </CardHeader>
-      <CardContent className="grid grid-cols-1 gap-4">
-        {failure !== undefined && periods === undefined ? (
-          <FailureNotice message={failure} onRetry={refresh} />
-        ) : periods === undefined ? (
-          <div className="grid gap-3" aria-busy="true">
-            <Skeleton className="h-11" />
-            <Skeleton className="h-28" />
-          </div>
-        ) : periods.length === 0 ? (
-          <EmptyState
-            icon={CalendarRangeIcon}
-            title="Nie ustawiono okresów ZUS"
-            actions={
-              <Button type="button" onClick={startEditing}>
-                Ustaw okresy ZUS
-              </Button>
-            }
-          >
-            Bez okresów aplikacja nie policzy składek. Wystarczy data rozpoczęcia działalności, a
-            okresy ulgi na start i preferencyjnego ZUS ułożą się same.
-          </EmptyState>
-        ) : (
-          <PeriodsOverview periods={periods} />
-        )}
-        {savedNotice ? <Notice tone="success">Okresy ZUS zostały zapisane.</Notice> : undefined}
-      </CardContent>
+      </SettingsSection>
 
       <Sheet open={editing} onOpenChange={setEditing}>
         <SheetContent
-          title="Okresy ZUS"
+          title="Tytuły ubezpieczenia ZUS"
           description="W każdym miesiącu okresu składka zdrowotna jest należna w całości, a składki społeczne za niepełny miesiąc liczone są proporcjonalnie do liczby dni."
-          closeLabel="Zamknij edycję okresów ZUS"
+          closeLabel="Zamknij edycję tytułów ubezpieczenia"
         >
           <ZusPeriodsEditor
             initial={periods ?? []}
@@ -221,6 +216,6 @@ export const ZusPeriodsCard = () => {
           />
         </SheetContent>
       </Sheet>
-    </Card>
+    </>
   );
 };

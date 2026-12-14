@@ -193,12 +193,12 @@ export const TaxesAndZusPage = () => {
               tone="warning"
               action={
                 <Button asChild size="sm">
-                  <Link to={profilePath}>Okresy ZUS</Link>
+                  <Link to={profilePath}>Tytuły ubezpieczenia ZUS</Link>
                 </Button>
               }
             >
-              Żaden okres ZUS nie obejmuje {year} r., więc należne składki ZUS wynoszą 0 zł. Dodaj
-              okresy ZUS w profilu podatnika.
+              Żaden tytuł ubezpieczenia nie obejmuje {year} r., więc należne składki ZUS wynoszą 0
+              zł. Dodaj tytuły ubezpieczenia w profilu podatnika.
             </Notice>
           ) : undefined}
 

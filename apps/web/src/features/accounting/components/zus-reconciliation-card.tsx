@@ -43,8 +43,8 @@ export const ZusReconciliationCard = ({
         <div className="grid gap-1.5">
           <CardTitle>Rozliczenie składek ZUS — {year}</CardTitle>
           <CardDescription>
-            Należne składki z okresów ZUS porównane z wpłatami zaksięgowanymi za miesiące {year} r.
-            Ujemne saldo oznacza niedopłatę.
+            Należne składki z tytułów ubezpieczenia porównane z wpłatami zaksięgowanymi za miesiące{" "}
+            {year} r. Ujemne saldo oznacza niedopłatę.
           </CardDescription>
         </div>
       </CardHeader>

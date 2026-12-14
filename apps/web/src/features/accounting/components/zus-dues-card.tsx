@@ -29,7 +29,7 @@ const STATUS_BADGES = {
   paid: { tone: "success", label: "Opłacono" },
   due: { tone: "brand", label: "Do zapłaty" },
   overdue: { tone: "danger", label: "Po terminie" },
-  outside: { tone: "neutral", label: "Poza okresem ZUS" },
+  outside: { tone: "neutral", label: "Bez tytułu ubezpieczenia" },
 } as const satisfies Record<ZusMonthStatus, { readonly tone: string; readonly label: string }>;
 
 interface ZusDuesCardProps {
@@ -45,9 +45,9 @@ export const ZusDuesCard = ({ summary, today, onRecordPayment }: ZusDuesCardProp
       <div className="grid gap-1.5">
         <CardTitle>Składki ZUS — należne miesięcznie ({summary.year})</CardTitle>
         <CardDescription>
-          Składki wynikają z okresów ZUS obowiązujących w danym miesiącu. Saldo to wpłaty minus
-          należność. Kliknij „Zaksięguj wpłatę”, aby zapisać faktyczną wpłatę ZUS i uwzględnić ją w
-          odliczeniach ryczałtu.
+          Składki wynikają z tytułu ubezpieczenia obowiązującego w danym miesiącu. Saldo to wpłaty
+          minus należność. Kliknij „Zaksięguj wpłatę”, aby zapisać faktyczną wpłatę ZUS i uwzględnić
+          ją w odliczeniach ryczałtu.
         </CardDescription>
       </div>
     </CardHeader>
@@ -57,7 +57,7 @@ export const ZusDuesCard = ({ summary, today, onRecordPayment }: ZusDuesCardProp
           <tr>
             <TableHeader>Miesiąc</TableHeader>
             <TableHeader>Termin</TableHeader>
-            <TableHeader>Okres ZUS</TableHeader>
+            <TableHeader>Tytuł ubezpieczenia</TableHeader>
             <TableHeader numeric>Społeczne</TableHeader>
             <TableHeader numeric>Fundusz Pracy</TableHeader>
             <TableHeader numeric>Zdrowotna</TableHeader>

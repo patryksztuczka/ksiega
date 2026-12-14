@@ -49,7 +49,7 @@ An actual social security, health insurance, or Labor Fund transfer paid to ZUS 
 _Avoid_: ZUS bill, social security expense
 
 **ZUS Regime**:
-One of the four social contribution schemes a sole proprietor can be on: Ulga na start, Preferential ZUS, Mały ZUS Plus, or Full ZUS. It decides the social contribution base and nothing else.
+One of the four social contribution schemes a sole proprietor can be on: Ulga na start, Preferential ZUS, Mały ZUS Plus, or Full ZUS. It decides the social contribution base and nothing else. The interface calls it "tytuł ubezpieczenia", the name ZUS and accountants use.
 _Avoid_: ZUS plan, tier
 
 **ZUS Period**:

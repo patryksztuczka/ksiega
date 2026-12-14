@@ -74,7 +74,7 @@ const SuggestPeriods = ({
         <p className="text-sm font-semibold">Ułóż okresy od daty rozpoczęcia</p>
         <p className="text-[13px] leading-relaxed text-muted-foreground">
           Ulga na start trwa 6 pełnych miesięcy, preferencyjny ZUS kolejne 24. Propozycja zastąpi
-          okresy poniżej, a zapisze się dopiero po kliknięciu „Zapisz okresy ZUS”.
+          okresy poniżej, a zapisze się dopiero po kliknięciu „Zapisz tytuły ubezpieczenia”.
         </p>
       </div>
       <Field label="Data rozpoczęcia działalności" htmlFor="zus-suggest-start">
@@ -182,7 +182,7 @@ export const ZusPeriodsEditor = ({
 
         {fields.length === 0 ? (
           <p className="text-sm text-muted-foreground">
-            Brak okresów ZUS. Dodaj okres albo ułóż okresy od daty rozpoczęcia działalności.
+            Brak okresów. Dodaj okres albo ułóż okresy od daty rozpoczęcia działalności.
           </p>
         ) : (
           <ol className="grid gap-3">
@@ -194,7 +194,7 @@ export const ZusPeriodsEditor = ({
               return (
                 <li
                   key={field.id}
-                  aria-label={`Okres ZUS ${String(index + 1)}`}
+                  aria-label={`Okres ${String(index + 1)}`}
                   className="grid gap-4 rounded-2xl border p-4"
                 >
                   <div className="flex items-center justify-between gap-3">
@@ -211,7 +211,7 @@ export const ZusPeriodsEditor = ({
                     </Button>
                   </div>
 
-                  <Field label="Rodzaj" htmlFor={id("regime")}>
+                  <Field label="Tytuł ubezpieczenia" htmlFor={id("regime")}>
                     <Controller
                       control={form.control}
                       name={`periods.${index}.regime`}
@@ -343,7 +343,7 @@ export const ZusPeriodsEditor = ({
       </SheetBody>
       <SheetFooter>
         <Button type="submit" disabled={isSubmitting || saveState.waiting}>
-          {isSubmitting || saveState.waiting ? "Zapisywanie…" : "Zapisz okresy ZUS"}
+          {isSubmitting || saveState.waiting ? "Zapisywanie…" : "Zapisz tytuły ubezpieczenia"}
         </Button>
       </SheetFooter>
     </form>
