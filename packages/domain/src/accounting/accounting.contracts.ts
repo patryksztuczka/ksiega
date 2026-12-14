@@ -353,6 +353,15 @@ export const AccountingContracts = [
   RemoveKsefConnection,
   FetchKsefInvoices,
   ImportKsefInvoices,
+  ListBuyers,
+  SaveBuyer,
+  RemoveBuyer,
+  ListInvoices,
+  GetInvoice,
+  SuggestInvoiceNumber,
+  SaveInvoiceDraft,
+  RemoveInvoiceDraft,
+  ReviewInvoice,
 ] as const;
 
 export class AccountingRpcs extends toRpcGroup(AccountingContracts).middleware(RpcAuthentication) {}

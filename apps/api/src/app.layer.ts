@@ -1,6 +1,8 @@
 import type { Database as AuthDatabase } from "@alchemy.run/better-auth/Database";
 import { Auth, SocialSignIn } from "@ksiega/auth";
 import {
+  BuyerService,
+  InvoiceService,
   KsefImportService,
   RevenueLedgerService,
   TaxpayerProfileService,
@@ -22,6 +24,8 @@ const AccountingServicesLayer = Layer.mergeAll(
   RevenueLedgerService.layer,
   TaxSummaryService.layer,
   KsefImportService.layer,
+  BuyerService.layer,
+  InvoiceService.layer,
 ).pipe(
   Layer.provide(AccountingRepositoryLayer),
   Layer.provide(NbpHttpClient.layer()),

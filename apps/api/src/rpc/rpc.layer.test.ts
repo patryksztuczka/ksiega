@@ -1,6 +1,8 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Auth, SocialSignIn } from "@ksiega/auth";
 import {
+  BuyerService,
+  InvoiceService,
   KsefImportService,
   RevenueLedgerService,
   TaxpayerProfileService,
@@ -41,6 +43,8 @@ const rpcClientFor = (
             getConnection: () => Effect.succeed({ connection: null, encryptionConfigured: false }),
           }),
         ),
+        Layer.provide(Layer.mock(BuyerService)({ list: () => Effect.succeed([]) })),
+        Layer.provide(Layer.mock(InvoiceService)({ list: () => Effect.succeed([]) })),
         Layer.provide(social),
         Layer.provide(Layer.mock(Auth)({ sessionOf, mcpResourceServer: Option.none() })),
         Layer.provide(HttpServer.layerServices),
