@@ -3,6 +3,9 @@ import { Schema } from "effect";
 
 import { RpcAuthentication } from "../identity/authentication.ts";
 import {
+  BuyerNotFoundError,
+  InvoiceNotEditableError,
+  InvoiceNotFoundError,
   JpkDateRangeInvalidError,
   JpkExportEmptyError,
   KsefApiError,
@@ -14,6 +17,8 @@ import {
   ZusPaymentNotFoundError,
   ZusPeriodsOverlapError,
 } from "./accounting.errors.ts";
+import { Buyer, BuyerId, BuyerListing, SaveBuyerInput } from "./buyer.ts";
+import { Invoice, InvoiceDraftContent, InvoiceId, InvoiceReview } from "./invoice.ts";
 import { JpkEwpExport, JpkEwpExportRequest } from "./jpk-ewp.ts";
 import {
   FetchKsefInvoicesInput,
@@ -26,6 +31,7 @@ import {
 } from "./ksef.ts";
 import { CurrencyCode, IsoDate } from "./money.ts";
 import {
+  DocumentNumber,
   NbpRateQuote,
   NewRevenueEntry,
   RevenueEntry,
@@ -231,6 +237,100 @@ export const ImportKsefInvoices = defineContract("importKsefInvoices", {
   input: ImportKsefInvoicesInput,
   output: KsefImportResult,
   failure: Schema.Never,
+});
+
+export const ListBuyers = defineContract("listBuyers", {
+  title: "List buyers",
+  description:
+    "List the signed-in User's saved Buyers by name, each with the number of sent Invoices and the issue date of the last one.",
+  input: Schema.Struct({}),
+  output: Schema.Struct({ buyers: Schema.Array(BuyerListing) }),
+  failure: Schema.Never,
+  annotations: { readOnly: true, idempotent: true },
+});
+
+export const SaveBuyer = defineContract("saveBuyer", {
+  title: "Save a buyer",
+  description:
+    "Create or replace a saved Buyer under an id the caller chooses (a fresh UUID for a new Buyer). Invoices that already carry this Buyer's data do not change. Fails with BuyerNotFoundError when the id belongs to another User's Buyer.",
+  input: SaveBuyerInput,
+  output: Buyer,
+  failure: BuyerNotFoundError,
+  annotations: { idempotent: true },
+});
+
+export const RemoveBuyer = defineContract("removeBuyer", {
+  title: "Remove a buyer",
+  description:
+    "Delete a saved Buyer. Invoices keep the buyer data they were written with. Fails with BuyerNotFoundError when the User has no Buyer with that id.",
+  input: Schema.Struct({ id: BuyerId }),
+  output: Schema.Void,
+  failure: BuyerNotFoundError,
+  annotations: { destructive: true },
+});
+
+export const ListInvoices = defineContract("listInvoices", {
+  title: "List invoices",
+  description:
+    "List the signed-in User's Invoices: every Invoice Draft and every Invoice still on its way to KSeF, then the Accepted Invoices issued in the given year.",
+  input: Schema.Struct({ year: TaxYear }),
+  output: Schema.Struct({ invoices: Schema.Array(Invoice) }),
+  failure: Schema.Never,
+  annotations: { readOnly: true, idempotent: true },
+});
+
+export const GetInvoice = defineContract("getInvoice", {
+  title: "Get an invoice",
+  description: "Return one Invoice in its current status.",
+  input: Schema.Struct({ id: InvoiceId }),
+  output: Schema.Struct({ invoice: Invoice }),
+  failure: InvoiceNotFoundError,
+  annotations: { readOnly: true, idempotent: true },
+});
+
+export const SuggestInvoiceNumber = defineContract("suggestInvoiceNumber", {
+  title: "Suggest the next invoice number",
+  description:
+    "Suggest a number for a new Invoice from the User's previous invoice number and the issue date, for example 13/12/2026 after 12/12/2026.",
+  input: Schema.Struct({ issueDate: IsoDate }),
+  output: Schema.Struct({ number: DocumentNumber }),
+  failure: Schema.Never,
+  annotations: { readOnly: true, idempotent: true },
+});
+
+export const SaveInvoiceDraft = defineContract("saveInvoiceDraft", {
+  title: "Save an invoice draft",
+  description:
+    "Create or replace the whole content of an Invoice Draft under an id the caller chooses (a fresh UUID for a new draft). The content may be incomplete: any field may be null. Quantities are in thousandths, prices in minor units. Fails with InvoiceNotEditableError when the Invoice has already been sent.",
+  input: Schema.Struct({ id: InvoiceId, content: InvoiceDraftContent }),
+  output: Schema.Struct({ invoice: Invoice.cases.Draft }),
+  failure: InvoiceNotEditableError,
+  annotations: { idempotent: true },
+});
+
+export const RemoveInvoiceDraft = defineContract("removeInvoiceDraft", {
+  title: "Remove an invoice draft",
+  description:
+    "Delete an Invoice Draft. An Invoice that has been sent cannot be removed and fails with InvoiceNotEditableError.",
+  input: Schema.Struct({ id: InvoiceId }),
+  output: Schema.Void,
+  failure: Schema.Union([InvoiceNotFoundError, InvoiceNotEditableError]),
+  annotations: { destructive: true },
+});
+
+export const ReviewInvoice = defineContract("reviewInvoice", {
+  title: "Review an invoice draft before sending",
+  description:
+    "Check an Invoice Draft without changing it. Answers Ready with the Invoice Document exactly as it would be sent, the Revenue Booking it would create and the environment of the KSeF Connection (null when none is saved), or Incomplete with every issue that blocks sending. Carries the draft revision that was reviewed.",
+  input: Schema.Struct({ id: InvoiceId }),
+  output: Schema.Struct({ review: InvoiceReview }),
+  failure: Schema.Union([
+    InvoiceNotFoundError,
+    InvoiceNotEditableError,
+    TaxpayerProfileRequiredError,
+    NbpRateUnavailableError,
+  ]),
+  annotations: { readOnly: true, idempotent: true },
 });
 
 export const AccountingContracts = [

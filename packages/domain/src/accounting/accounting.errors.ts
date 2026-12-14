@@ -1,7 +1,9 @@
 import { Schema } from "effect";
 
+import { BuyerId } from "./buyer.ts";
+import { InvoiceId, InvoiceIssue } from "./invoice.ts";
 import { CurrencyCode, IsoDate } from "./money.ts";
-import { RevenueEntryId } from "./revenue-entry.ts";
+import { DocumentNumber, RevenueEntryId } from "./revenue-entry.ts";
 import { ZusPaymentId } from "./zus-payment.ts";
 
 export class RevenueEntryNotFoundError extends Schema.TaggedError<
@@ -57,3 +59,33 @@ export class KsefApiError extends Schema.TaggedError<
   KsefApiError,
   { readonly brand: unique symbol }
 >()("KsefApiError", { reason: Schema.String }) {}
+
+export class BuyerNotFoundError extends Schema.TaggedError<
+  BuyerNotFoundError,
+  { readonly brand: unique symbol }
+>()("BuyerNotFoundError", { id: BuyerId }) {}
+
+export class InvoiceNotFoundError extends Schema.TaggedError<
+  InvoiceNotFoundError,
+  { readonly brand: unique symbol }
+>()("InvoiceNotFoundError", { id: InvoiceId }) {}
+
+export class InvoiceNotEditableError extends Schema.TaggedError<
+  InvoiceNotEditableError,
+  { readonly brand: unique symbol }
+>()("InvoiceNotEditableError", { id: InvoiceId }) {}
+
+export class InvoiceIncompleteError extends Schema.TaggedError<
+  InvoiceIncompleteError,
+  { readonly brand: unique symbol }
+>()("InvoiceIncompleteError", { id: InvoiceId, issues: Schema.NonEmptyArray(InvoiceIssue) }) {}
+
+export class InvoiceRevisionMismatchError extends Schema.TaggedError<
+  InvoiceRevisionMismatchError,
+  { readonly brand: unique symbol }
+>()("InvoiceRevisionMismatchError", { id: InvoiceId, currentRevision: Schema.Int }) {}
+
+export class InvoiceNumberTakenError extends Schema.TaggedError<
+  InvoiceNumberTakenError,
+  { readonly brand: unique symbol }
+>()("InvoiceNumberTakenError", { number: DocumentNumber }) {}
