@@ -3,6 +3,7 @@ import { invoiceXml } from "@ksiega/client-runtime/accounting";
 import { BuyerTaxIdentifier } from "@ksiega/domain/accounting/buyer";
 import { InvoiceBooking } from "@ksiega/domain/accounting/invoice";
 import type { Invoice } from "@ksiega/domain/accounting/invoice";
+import { ksefVerificationLink } from "@ksiega/domain/accounting/ksef-verification";
 import { Button } from "@ksiega/ui/components/button";
 import { Option } from "effect";
 import { AsyncResult } from "effect/reactivity";
@@ -29,7 +30,6 @@ import {
   SIMILAR_TO_PARAM,
 } from "./invoice-format.ts";
 import { InvoicePaper } from "./invoice-paper.tsx";
-import { ksefVerificationLink } from "./ksef-verification.ts";
 import { OutcomeRow } from "./outcome-row.tsx";
 import type { Outcome } from "./outcome-row.tsx";
 import { SentInvoiceHeader } from "./sent-invoice-header.tsx";

@@ -1,8 +1,7 @@
+import { describe, expect, it } from "@effect/vitest";
+import { ksefVerificationLink } from "@ksiega/domain/accounting/ksef-verification";
 import { IsoDate } from "@ksiega/domain/accounting/money";
 import { Nip } from "@ksiega/domain/accounting/taxpayer-profile";
-import { describe, expect, it } from "vite-plus/test";
-
-import { ksefVerificationLink } from "./ksef-verification.ts";
 
 describe("the KSeF verification link of an invoice", () => {
   it("is the ministry's own example for its NIP, issue date and file hash", () => {

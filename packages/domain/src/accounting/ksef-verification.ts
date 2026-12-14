@@ -1,6 +1,6 @@
-import type { KsefEnvironment } from "@ksiega/domain/accounting/ksef";
-import type { IsoDate } from "@ksiega/domain/accounting/money";
-import type { Nip } from "@ksiega/domain/accounting/taxpayer-profile";
+import type { KsefEnvironment } from "./ksef.ts";
+import type { IsoDate } from "./money.ts";
+import type { Nip } from "./taxpayer-profile.ts";
 
 const VERIFICATION_HOSTS = {
   test: "https://qr-test.ksef.mf.gov.pl",
