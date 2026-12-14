@@ -1,5 +1,10 @@
-import { useAtom, useAtomRefresh } from "@effect/atom-react";
-import { invoices, removeInvoiceDraft, taxpayerProfile } from "@ksiega/client-runtime/accounting";
+import { useAtom, useAtomRefresh, useAtomSet } from "@effect/atom-react";
+import {
+  checkInvoice,
+  invoices,
+  removeInvoiceDraft,
+  taxpayerProfile,
+} from "@ksiega/client-runtime/accounting";
 import { Invoice, invoiceHeadline } from "@ksiega/domain/accounting/invoice";
 import type { InvoiceDraft } from "@ksiega/domain/accounting/invoice";
 import { Badge } from "@ksiega/ui/components/badge";
@@ -9,6 +14,7 @@ import { Skeleton } from "@ksiega/ui/components/skeleton";
 import { Option } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { ChevronRightIcon, PlusIcon, ReceiptTextIcon, Trash2Icon } from "lucide-react";
+import { useEffect, useRef } from "react";
 import type { ReactNode } from "react";
 import { Link } from "react-router";
 
@@ -76,13 +82,14 @@ const DraftRow = ({
             {buyerName ?? "Nabywca nie wybrany"} · zmieniona {formatChangedAt(draft.updatedAt)}
           </span>
           {draft.rejection === null ? undefined : (
-            <span className="text-sm font-medium text-pretty text-destructive">
-              KSeF odesłał tę fakturę: {draft.rejection.reason}
-            </span>
+            <span className="text-sm text-pretty text-destructive">{draft.rejection.reason}</span>
           )}
         </span>
-        <span className="figure text-[15px] font-semibold whitespace-nowrap">
-          {amountOf(totalMinor, currency)}
+        <span className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
+          {draft.rejection === null ? undefined : <Badge tone="danger">KSeF nie przyjął</Badge>}
+          <span className="figure text-[15px] font-semibold whitespace-nowrap">
+            {amountOf(totalMinor, currency)}
+          </span>
         </span>
       </Link>
       <ConfirmDialog
@@ -116,6 +123,15 @@ const SentRow = ({
 }) => {
   const { number, buyerName, issueDate, totalMinor, currency } = invoiceHeadline(invoice);
   const status = sentStatus(invoice);
+  const check = useAtomSet(checkInvoice(invoice.id));
+  const checkedAtOpening = useRef(Invoice.guards.Accepted(invoice));
+
+  useEffect(() => {
+    if (checkedAtOpening.current) return;
+
+    checkedAtOpening.current = true;
+    check();
+  }, [check]);
 
   return (
     <li className="flex items-center pr-3 sm:pr-4">
@@ -130,7 +146,11 @@ const SentRow = ({
             <span className="font-mono text-xs break-all text-muted-foreground">
               KSeF: {invoice.ksefNumber}
             </span>
-          ) : undefined}
+          ) : invoice.lastFailure === null ? undefined : (
+            <span className="text-sm text-pretty text-warning">
+              Ostatnia próba się nie powiodła. Szczegóły są w fakturze.
+            </span>
+          )}
         </span>
         <span className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
           <span className="flex items-center gap-1.5">

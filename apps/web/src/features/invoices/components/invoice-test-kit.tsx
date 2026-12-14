@@ -205,7 +205,7 @@ export const rejectedDraft = Invoice.cases.Draft.make({
   content: draftContentOf(frozen),
   rejection: {
     code: 450,
-    reason: "Błąd weryfikacji semantyki dokumentu faktury",
+    reason: "KSeF odrzucił fakturę (kod 450): Błąd weryfikacji semantyki dokumentu faktury.",
     rejectedAt: NOW,
   },
   updatedAt: NOW,
