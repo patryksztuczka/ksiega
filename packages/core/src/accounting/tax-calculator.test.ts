@@ -52,6 +52,10 @@ const makeProfile = (
     priorYearRevenueGrosze: null,
     mainPkdCode: null,
     otherPkdCodes: [],
+    businessName: null,
+    businessAddress: null,
+    bankAccounts: [],
+    vatExemptionBasis: "art113_1",
     updatedAt: NOW,
     ...overrides,
   });

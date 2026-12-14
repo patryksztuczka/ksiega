@@ -7,6 +7,7 @@ import type {
   SettlementPeriod,
   TaxpayerProfile,
   TaxpayerProfileInput,
+  VatExemptionBasis,
 } from "@ksiega/domain/accounting/taxpayer-profile";
 import { ChipInput } from "@ksiega/ui/components/chip-input";
 import { Combobox } from "@ksiega/ui/components/combobox";
@@ -20,7 +21,7 @@ import { Switch } from "@ksiega/ui/components/switch";
 import { cn } from "@ksiega/ui/lib/utils";
 import { DateTime, Exit, Option } from "effect";
 import { AsyncResult } from "effect/reactivity";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { ComponentProps } from "react";
 
 import { useCachedAtomValue } from "../../../shared/data/use-cached-atom-value.ts";
@@ -35,8 +36,19 @@ import {
 } from "./accounting-format.ts";
 import { AccountingPage } from "./accounting-page.tsx";
 import { enterOtherPkdCodes } from "./pkd-codes-entry.ts";
-import { draftOfTaxpayerProfile, resolveTaxpayerProfileDraft } from "./taxpayer-profile-draft.ts";
-import type { TaxpayerProfileDraft, TaxpayerProfileField } from "./taxpayer-profile-draft.ts";
+import { bankAccountFieldId, BankAccountsEditor } from "./taxpayer-profile-bank-accounts.tsx";
+import {
+  addBankAccountDraft,
+  draftOfTaxpayerProfile,
+  resolveTaxpayerProfileDraft,
+  tidyPostalCode,
+} from "./taxpayer-profile-draft.ts";
+import type {
+  BankAccountDraft,
+  BankAccountField,
+  TaxpayerProfileDraft,
+  TaxpayerProfileField,
+} from "./taxpayer-profile-draft.ts";
 import { ZusPeriodsCard } from "./zus-periods-card.tsx";
 
 const AUTOSAVE_DELAY_MS = 600;
@@ -61,6 +73,14 @@ const HEALTH_METHOD_HINTS = {
   simplified: "Liczona od przychodu z poprzedniego roku.",
 } satisfies Record<HealthCalcMethod, string>;
 
+const VAT_EXEMPTION_OPTIONS: ReadonlyArray<{
+  readonly value: VatExemptionBasis;
+  readonly label: string;
+}> = [
+  { value: "art113_1", label: "Art. 113 ust. 1" },
+  { value: "art113_9", label: "Art. 113 ust. 9" },
+];
+
 const TAX_OFFICE_OPTIONS = TAX_OFFICES.map((office) => ({
   value: office.code,
   label: office.name,
@@ -75,13 +95,17 @@ const FIELDS = {
   taxOfficeCode: { id: "prof-us", name: "urząd skarbowy" },
   email: { id: "prof-email", name: "e-mail" },
   phone: { id: "prof-phone", name: "telefon" },
+  businessName: { id: "prof-business-name", name: "nazwa firmy" },
+  businessStreet: { id: "prof-business-street", name: "ulica i numer" },
+  businessPostalCode: { id: "prof-business-postal", name: "kod pocztowy" },
+  businessCity: { id: "prof-business-city", name: "miejscowość" },
   mainPkdCode: { id: "prof-pkd-main", name: "główny kod PKD" },
   otherPkdCodes: { id: "prof-pkd-other", name: "pozostałe kody PKD" },
   accidentPercent: { id: "prof-accident", name: "stopa wypadkowa" },
   priorYearRevenue: { id: "prof-prior-rev", name: "przychód z poprzedniego roku" },
 } satisfies Record<TaxpayerProfileField, { readonly id: string; readonly name: string }>;
 
-const ALL_FIELDS: ReadonlyArray<TaxpayerProfileField> = [
+const FIELDS_ABOVE_BANK_ACCOUNTS: ReadonlyArray<TaxpayerProfileField> = [
   "nip",
   "firstName",
   "lastName",
@@ -89,17 +113,41 @@ const ALL_FIELDS: ReadonlyArray<TaxpayerProfileField> = [
   "taxOfficeCode",
   "email",
   "phone",
+  "businessName",
+  "businessStreet",
+  "businessPostalCode",
+  "businessCity",
   "mainPkdCode",
   "otherPkdCodes",
+];
+
+const FIELDS_BELOW_BANK_ACCOUNTS: ReadonlyArray<TaxpayerProfileField> = [
   "accidentPercent",
   "priorYearRevenue",
 ];
 
-const NAMED_FIELDS_LIMIT = 2;
+const BANK_ACCOUNT_FIELDS = {
+  accountNumber: "numer rachunku",
+  swift: "SWIFT rachunku",
+  bankName: "nazwa banku rachunku",
+} satisfies Record<BankAccountField, string>;
 
-const namesOf = (fields: ReadonlyArray<TaxpayerProfileField>): string => {
-  const named = fields.slice(0, NAMED_FIELDS_LIMIT).map((field) => FIELDS[field].name);
-  const rest = fields.length - named.length;
+const BANK_ACCOUNT_FIELD_ORDER: ReadonlyArray<BankAccountField> = [
+  "accountNumber",
+  "swift",
+  "bankName",
+];
+
+interface Blocker {
+  readonly id: string;
+  readonly name: string;
+}
+
+const NAMED_BLOCKERS_LIMIT = 2;
+
+const namesOf = (blockers: ReadonlyArray<Blocker>): string => {
+  const named = blockers.slice(0, NAMED_BLOCKERS_LIMIT).map((blocker) => blocker.name);
+  const rest = blockers.length - named.length;
 
   return rest > 0 ? `${named.join(", ")} +${String(rest)}` : named.join(", ");
 };
@@ -129,8 +177,9 @@ const TaxpayerProfileForm = ({ initial, onEdited }: TaxpayerProfileFormProps) =>
   const [draft, setDraft] = useState(() => draftOfTaxpayerProfile(initial));
   const [otherPkdEntry, setOtherPkdEntry] = useState("");
   const [otherPkdEntryError, setOtherPkdEntryError] = useState<string | undefined>(undefined);
-  const [touched, setTouched] = useState<ReadonlySet<TaxpayerProfileField>>(() => new Set());
+  const [touched, setTouched] = useState<ReadonlySet<string>>(() => new Set());
   const [edited, setEdited] = useState(false);
+  const [addedAccountId, setAddedAccountId] = useState<number | undefined>(undefined);
 
   const [savedFingerprint] = useState(() =>
     fingerprintOf(resolveTaxpayerProfileDraft(draftOfTaxpayerProfile(initial)).input),
@@ -138,7 +187,15 @@ const TaxpayerProfileForm = ({ initial, onEdited }: TaxpayerProfileFormProps) =>
 
   const [saveState, save] = useAtom(saveTaxpayerProfile, { mode: "promiseExit" });
 
-  const { input, errors } = resolveTaxpayerProfileDraft(draft);
+  const { input, errors, bankAccountErrors } = resolveTaxpayerProfileDraft(draft);
+
+  useEffect(() => {
+    if (addedAccountId === undefined) return;
+
+    document
+      .querySelector<HTMLElement>(`#${bankAccountFieldId(addedAccountId, "accountNumber")}`)
+      ?.focus();
+  }, [addedAccountId]);
 
   const autosave = useAutosave({
     input,
@@ -166,16 +223,56 @@ const TaxpayerProfileForm = ({ initial, onEdited }: TaxpayerProfileFormProps) =>
     autosave.saveNow();
   };
 
-  const touch = (field: TaxpayerProfileField) => {
-    setTouched((current) => new Set(current).add(field));
+  const touchId = (id: string) => {
+    setTouched((current) => new Set(current).add(id));
     autosave.flush();
   };
 
+  const touch = (field: TaxpayerProfileField) => {
+    touchId(FIELDS[field].id);
+  };
+
   const errorOf = (field: TaxpayerProfileField): string | undefined =>
-    touched.has(field) ? errors.get(field) : undefined;
+    touched.has(FIELDS[field].id) ? errors.get(field) : undefined;
+
+  const bankAccountErrorOf = (id: number, field: BankAccountField): string | undefined =>
+    touched.has(bankAccountFieldId(id, field))
+      ? bankAccountErrors.find((error) => error.id === id && error.field === field)?.message
+      : undefined;
+
+  const addBankAccount = () => {
+    const accounts = addBankAccountDraft(draft.bankAccounts);
+
+    set("bankAccounts", accounts);
+    setAddedAccountId(accounts.at(-1)?.id);
+  };
+
+  const removeBankAccount = (id: number) => {
+    setNow(
+      "bankAccounts",
+      draft.bankAccounts.filter((account) => account.id !== id),
+    );
+    setTouched((current) => {
+      const kept = new Set(current);
+
+      for (const field of BANK_ACCOUNT_FIELD_ORDER) kept.delete(bankAccountFieldId(id, field));
+
+      return kept;
+    });
+    setAddedAccountId(undefined);
+  };
 
   const textField = (
-    field: "nip" | "firstName" | "lastName" | "email" | "phone" | "accidentPercent",
+    field:
+      | "nip"
+      | "firstName"
+      | "lastName"
+      | "email"
+      | "phone"
+      | "businessName"
+      | "businessStreet"
+      | "businessCity"
+      | "accidentPercent",
   ) => ({
     id: FIELDS[field].id,
     value: draft[field],
@@ -199,12 +296,27 @@ const TaxpayerProfileForm = ({ initial, onEdited }: TaxpayerProfileFormProps) =>
     if (entry.codes.length !== draft.otherPkdCodes.length) setNow("otherPkdCodes", entry.codes);
   };
 
+  const accountCurrency = (id: number) =>
+    draft.bankAccounts.find((account) => account.id === id)?.currency ?? "";
+
+  const blockersAmong = (fields: ReadonlyArray<TaxpayerProfileField>): ReadonlyArray<Blocker> =>
+    fields.flatMap((field) => (errors.has(field) ? [FIELDS[field]] : []));
+
+  const blockers: ReadonlyArray<Blocker> = [
+    ...blockersAmong(FIELDS_ABOVE_BANK_ACCOUNTS),
+    ...bankAccountErrors.map((error) => ({
+      id: bankAccountFieldId(error.id, error.field),
+      name: `${BANK_ACCOUNT_FIELDS[error.field]} ${accountCurrency(error.id)}`,
+    })),
+    ...blockersAmong(FIELDS_BELOW_BANK_ACCOUNTS),
+  ];
+
   const showBlocked = () => {
-    const first = ALL_FIELDS.find((field) => errors.has(field));
+    const [first] = blockers;
 
-    setTouched(new Set(ALL_FIELDS));
+    setTouched((current) => new Set([...current, ...blockers.map((blocker) => blocker.id)]));
 
-    if (first !== undefined) document.querySelector<HTMLElement>(`#${FIELDS[first].id}`)?.focus();
+    if (first !== undefined) document.querySelector<HTMLElement>(`#${first.id}`)?.focus();
   };
 
   const blocked = input === undefined && edited;
@@ -293,8 +405,62 @@ const TaxpayerProfileForm = ({ initial, onEdited }: TaxpayerProfileFormProps) =>
 
       <SettingsSection
         title="Działalność"
-        description="Kody PKD z Twojego wpisu w CEIDG. Opcjonalnie."
+        description="Nazwa, adres i kody PKD z Twojego wpisu w CEIDG. Nazwa i adres trafiają na faktury jako dane sprzedawcy."
       >
+        <SettingRow
+          label="Nazwa firmy"
+          htmlFor={FIELDS.businessName.id}
+          hint="Tak jak w CEIDG, na przykład Jan Kowalski Software. Puste pole oznacza imię i nazwisko."
+          error={errorOf("businessName")}
+        >
+          <Input {...textField("businessName")} autoComplete="organization" maxLength={256} />
+        </SettingRow>
+        <SettingRow
+          label="Ulica i numer"
+          htmlFor={FIELDS.businessStreet.id}
+          hint="Adres miejsca wykonywania działalności, z numerem budynku i lokalu."
+          error={errorOf("businessStreet")}
+        >
+          <Input
+            {...textField("businessStreet")}
+            autoComplete="address-line1"
+            placeholder="ul. Prosta 12/3"
+            maxLength={200}
+          />
+        </SettingRow>
+        <SettingRow
+          label="Kod pocztowy"
+          htmlFor={FIELDS.businessPostalCode.id}
+          error={errorOf("businessPostalCode")}
+        >
+          <Input
+            id={FIELDS.businessPostalCode.id}
+            className="figure sm:max-w-36"
+            inputMode="numeric"
+            autoComplete="postal-code"
+            placeholder="00-950"
+            maxLength={16}
+            value={draft.businessPostalCode}
+            aria-invalid={errorOf("businessPostalCode") !== undefined}
+            onChange={(event) => {
+              set("businessPostalCode", event.target.value);
+            }}
+            onBlur={() => {
+              const tidied = tidyPostalCode(draft.businessPostalCode);
+
+              if (tidied !== draft.businessPostalCode) set("businessPostalCode", tidied);
+
+              touch("businessPostalCode");
+            }}
+          />
+        </SettingRow>
+        <SettingRow
+          label="Miejscowość"
+          htmlFor={FIELDS.businessCity.id}
+          error={errorOf("businessCity")}
+        >
+          <Input {...textField("businessCity")} autoComplete="address-level2" maxLength={100} />
+        </SettingRow>
         <SettingRow
           label="Główny kod PKD"
           htmlFor={FIELDS.mainPkdCode.id}
@@ -351,6 +517,27 @@ const TaxpayerProfileForm = ({ initial, onEdited }: TaxpayerProfileFormProps) =>
       </SettingsSection>
 
       <SettingsSection
+        title="Rachunki bankowe"
+        description="Numer rachunku trafia na fakturę. Jeden rachunek na walutę."
+      >
+        <BankAccountsEditor
+          accounts={draft.bankAccounts}
+          errorOf={bankAccountErrorOf}
+          onType={(accounts: ReadonlyArray<BankAccountDraft>) => {
+            set("bankAccounts", accounts);
+          }}
+          onPick={(accounts: ReadonlyArray<BankAccountDraft>) => {
+            setNow("bankAccounts", accounts);
+          }}
+          onLeave={(id, field) => {
+            touchId(bankAccountFieldId(id, field));
+          }}
+          onAdd={addBankAccount}
+          onRemove={removeBankAccount}
+        />
+      </SettingsSection>
+
+      <SettingsSection
         title="Ryczałt i VAT"
         description="Od tych ustawień zależą zaliczki na ryczałt i kwota przychodu z faktur KSeF."
       >
@@ -397,6 +584,23 @@ const TaxpayerProfileForm = ({ initial, onEdited }: TaxpayerProfileFormProps) =>
             }}
           />
         </SettingRow>
+        {draft.isVatPayer ? undefined : (
+          <SettingRow
+            label="Podstawa zwolnienia z VAT"
+            htmlFor="prof-vat-basis"
+            hint="Ust. 1 dotyczy sprzedaży do 240 000 zł w roku. Ust. 9 wybierz, gdy działalność zaczęła się w trakcie roku, a limit liczysz proporcjonalnie. Wybrana podstawa trafia na każdą fakturę."
+          >
+            <SegmentedControl
+              id="prof-vat-basis"
+              aria-labelledby={settingLabelId("prof-vat-basis")}
+              value={draft.vatExemptionBasis}
+              onValueChange={(value) => {
+                setNow("vatExemptionBasis", value);
+              }}
+              options={VAT_EXEMPTION_OPTIONS}
+            />
+          </SettingRow>
+        )}
         <SettingRow
           layout="inline"
           label="Kasowy PIT"
@@ -466,7 +670,7 @@ const TaxpayerProfileForm = ({ initial, onEdited }: TaxpayerProfileFormProps) =>
 
       <AutosaveIndicator
         state={indicatorState()}
-        blockedBy={namesOf(ALL_FIELDS.filter((field) => errors.has(field)))}
+        blockedBy={namesOf(blockers)}
         failure={accountingFailureMessage(saveState)}
         onShowBlocked={showBlocked}
         onRetry={autosave.retry}
@@ -495,7 +699,7 @@ export const TaxpayerProfilePage = () => {
     <AccountingPage
       yearless
       title="Profil podatnika"
-      description="Dane do pliku JPK_EWP oraz ustawienia ryczałtu i składek. Zmiany zapisują się same."
+      description="Dane do pliku JPK_EWP i na faktury oraz ustawienia ryczałtu i składek. Zmiany zapisują się same."
     >
       <div className="grid grid-cols-1 gap-10 pt-2 pb-16">
         {profile === undefined ? (

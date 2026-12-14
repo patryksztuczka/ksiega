@@ -1,6 +1,8 @@
 import { Option, Schema } from "effect";
 
+import { BankAccount } from "./bank-account.ts";
 import { IsoDate, LumpSumRate, NonNegativeGrosze } from "./money.ts";
+import { PostalAddress } from "./postal-address.ts";
 import { TaxOfficeCode } from "./tax-offices.ts";
 
 const NIP_WEIGHTS = [6, 5, 7, 2, 3, 4, 5, 6, 7] as const;
@@ -87,6 +89,18 @@ export const parsePkdCode = (raw: string): Option.Option<PkdCode> => {
   return Option.some(PkdCode.make(`${division ?? ""}.${groupAndClass ?? ""}.${subclass ?? ""}`));
 };
 
+export const BusinessName = Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(256)).pipe(
+  Schema.brand("BusinessName"),
+);
+
+export type BusinessName = typeof BusinessName.Type;
+
+export const MAX_BANK_ACCOUNTS = 10;
+
+export const VatExemptionBasis = Schema.Literals(["art113_1", "art113_9"]);
+
+export type VatExemptionBasis = typeof VatExemptionBasis.Type;
+
 export const TaxpayerProfileFields = {
   nip: Nip,
   firstName: FirstName,
@@ -104,6 +118,10 @@ export const TaxpayerProfileFields = {
   priorYearRevenueGrosze: Schema.NullOr(NonNegativeGrosze),
   mainPkdCode: Schema.NullOr(PkdCode),
   otherPkdCodes: Schema.Array(PkdCode),
+  businessName: Schema.NullOr(BusinessName),
+  businessAddress: Schema.NullOr(PostalAddress),
+  bankAccounts: Schema.Array(BankAccount),
+  vatExemptionBasis: VatExemptionBasis,
 } as const;
 
 interface PkdCodes {
@@ -132,11 +150,28 @@ const otherPkdCodesFitLimit = Schema.makeFilter(
   { message: `A Taxpayer Profile holds at most ${String(MAX_OTHER_PKD_CODES)} other PKD codes` },
 );
 
+interface BankAccounts {
+  readonly bankAccounts: ReadonlyArray<BankAccount>;
+}
+
+const bankAccountsFitLimit = Schema.makeFilter(
+  ({ bankAccounts }: BankAccounts) => bankAccounts.length <= MAX_BANK_ACCOUNTS,
+  { message: `A Taxpayer Profile holds at most ${String(MAX_BANK_ACCOUNTS)} bank accounts` },
+);
+
+const bankAccountCurrenciesAreUnique = Schema.makeFilter(
+  ({ bankAccounts }: BankAccounts) =>
+    new Set(bankAccounts.map((account) => account.currency)).size === bankAccounts.length,
+  { message: "A Taxpayer Profile holds one bank account per currency" },
+);
+
 export const TaxpayerProfileInput = Schema.Struct(TaxpayerProfileFields).check(
   otherPkdCodesAreUnique,
   otherPkdCodesExcludeMain,
   otherPkdCodesNeedMain,
   otherPkdCodesFitLimit,
+  bankAccountsFitLimit,
+  bankAccountCurrenciesAreUnique,
 );
 
 export type TaxpayerProfileInput = typeof TaxpayerProfileInput.Type;

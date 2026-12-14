@@ -25,6 +25,10 @@ const profileWith = (mainPkdCode: string | null, otherPkdCodes: ReadonlyArray<st
   priorYearRevenueGrosze: null,
   mainPkdCode,
   otherPkdCodes,
+  businessName: null,
+  businessAddress: null,
+  bankAccounts: [],
+  vatExemptionBasis: "art113_1",
 });
 
 const distinctPkdCodes = (count: number): ReadonlyArray<string> =>

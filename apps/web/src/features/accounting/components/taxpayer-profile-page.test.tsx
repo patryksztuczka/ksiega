@@ -2,10 +2,19 @@ import { RegistryProvider } from "@effect/atom-react";
 import { AccountingClient, AccountingUnavailableError } from "@ksiega/client-runtime/accounting";
 import { clientLayer } from "@ksiega/client-runtime/atom-runtime";
 import { McpClientDirectory, SignInMethodsClient } from "@ksiega/client-runtime/identity";
-import { IsoDate } from "@ksiega/domain/accounting/money";
+import { BankAccount, BankAccountNumber, BankName } from "@ksiega/domain/accounting/bank-account";
+import { CurrencyCode, IsoDate } from "@ksiega/domain/accounting/money";
+import {
+  City,
+  CountryCode,
+  PostalAddress,
+  PostalCode,
+  Street,
+} from "@ksiega/domain/accounting/postal-address";
 import { TaxOfficeCode } from "@ksiega/domain/accounting/tax-offices";
 import {
   AccidentRateBps,
+  BusinessName,
   FirstName,
   LastName,
   Nip,
@@ -24,7 +33,7 @@ import { TaxpayerProfilePage } from "./taxpayer-profile-page.tsx";
 
 const UPDATED_AT = DateTime.makeUnsafe("2026-12-14T10:00:00Z");
 
-const savedProfile = new TaxpayerProfile({
+const savedProfileFields = {
   nip: Nip.make("5261040828"),
   firstName: FirstName.make("Jan"),
   lastName: LastName.make("Kowalski"),
@@ -41,7 +50,34 @@ const savedProfile = new TaxpayerProfile({
   priorYearRevenueGrosze: null,
   mainPkdCode: PkdCode.make("62.01.Z"),
   otherPkdCodes: [PkdCode.make("62.02.Z")],
+  businessName: null,
+  businessAddress: null,
+  bankAccounts: [],
+  vatExemptionBasis: "art113_1",
   updatedAt: UPDATED_AT,
+} satisfies ConstructorParameters<typeof TaxpayerProfile>[0];
+
+const savedProfile = new TaxpayerProfile(savedProfileFields);
+
+const sellerProfile = new TaxpayerProfile({
+  ...savedProfileFields,
+  isVatPayer: false,
+  businessName: BusinessName.make("Jan Kowalski Software"),
+  businessAddress: new PostalAddress({
+    countryCode: CountryCode.make("PL"),
+    street: Street.make("ul. Prosta 12/3"),
+    postalCode: PostalCode.make("00-950"),
+    city: City.make("Warszawa"),
+  }),
+  bankAccounts: [
+    new BankAccount({
+      currency: CurrencyCode.make("PLN"),
+      accountNumber: BankAccountNumber.make("61109010140000071219812874"),
+      swift: null,
+      bankName: BankName.make("Santander"),
+    }),
+  ],
+  vatExemptionBasis: "art113_9",
 });
 
 interface ProfilePageSetup {
@@ -369,5 +405,161 @@ describe("TaxpayerProfilePage PKD codes", () => {
     expect(screen.getByText("Podaj główny kod PKD albo usuń pozostałe kody.")).toBeInTheDocument();
     expect(status()).toHaveTextContent("Niezapisane · popraw: główny kod PKD");
     expect(saved).toEqual([]);
+  });
+});
+
+describe("TaxpayerProfilePage seller details", () => {
+  it("shows the business name, the address and the bank accounts of the saved profile", async () => {
+    await renderProfilePage({ profile: sellerProfile });
+
+    const account = within(screen.getByRole("listitem", { name: "Rachunek PLN" }));
+
+    expect(screen.getByLabelText("Nazwa firmy")).toHaveValue("Jan Kowalski Software");
+    expect(screen.getByLabelText("Ulica i numer")).toHaveValue("ul. Prosta 12/3");
+    expect(screen.getByLabelText("Kod pocztowy")).toHaveValue("00-950");
+    expect(screen.getByLabelText("Miejscowość")).toHaveValue("Warszawa");
+    expect(account.getByLabelText("Numer rachunku")).toHaveValue(
+      "61 1090 1014 0000 0712 1981 2874",
+    );
+    expect(account.getByLabelText("Nazwa banku")).toHaveValue("Santander");
+    expect(screen.getByRole("radio", { name: "Art. 113 ust. 9" })).toBeChecked();
+  });
+
+  it("saves the business name and the address once all three parts are given", async () => {
+    const { user, saved, status, savedStatus } = await renderProfilePage();
+
+    await user.type(screen.getByLabelText("Nazwa firmy"), "Jan Kowalski Software");
+    await user.type(screen.getByLabelText("Ulica i numer"), "ul. Prosta 12/3");
+    await user.tab();
+
+    expect(status()).toHaveTextContent("Niezapisane · popraw: kod pocztowy, miejscowość");
+
+    await user.type(screen.getByLabelText("Kod pocztowy"), "00950");
+    await user.tab();
+
+    expect(screen.getByLabelText("Kod pocztowy")).toHaveValue("00-950");
+
+    await user.type(screen.getByLabelText("Miejscowość"), "Warszawa");
+    await savedStatus();
+
+    expect(saved.at(-1)).toMatchObject({
+      businessName: "Jan Kowalski Software",
+      businessAddress: {
+        countryCode: "PL",
+        street: "ul. Prosta 12/3",
+        postalCode: "00-950",
+        city: "Warszawa",
+      },
+    });
+  });
+
+  it("clears the address when all three parts are emptied", async () => {
+    const { user, saved, savedStatus } = await renderProfilePage({ profile: sellerProfile });
+
+    await user.clear(screen.getByLabelText("Ulica i numer"));
+    await user.clear(screen.getByLabelText("Kod pocztowy"));
+    await user.clear(screen.getByLabelText("Miejscowość"));
+    await savedStatus();
+
+    expect(saved.map((input) => input.businessAddress)).toEqual([null]);
+  });
+
+  it("says there is no bank account yet and saves nothing until a new one has a number", async () => {
+    const { user, saved, status, savedStatus } = await renderProfilePage();
+
+    expect(screen.getByText(/Nie masz jeszcze żadnego rachunku/)).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Dodaj rachunek" }));
+
+    const account = within(screen.getByRole("listitem", { name: "Rachunek PLN" }));
+    const number = account.getByLabelText("Numer rachunku");
+
+    expect(number).toHaveFocus();
+    expect(status()).toHaveTextContent("Niezapisane · popraw: numer rachunku PLN");
+    expect(screen.queryByText(/Nie masz jeszcze żadnego rachunku/)).not.toBeInTheDocument();
+    expect(saved).toEqual([]);
+
+    await user.type(number, "pl61 1090 1014 0000 0712 1981 2874");
+    await user.type(account.getByLabelText("SWIFT/BIC"), "wbkpplpp");
+    await user.tab();
+    await savedStatus();
+
+    expect(number).toHaveValue("PL61 1090 1014 0000 0712 1981 2874");
+    expect(account.getByLabelText("SWIFT/BIC")).toHaveValue("WBKPPLPP");
+    expect(saved.at(-1)?.bankAccounts).toEqual([
+      {
+        currency: "PLN",
+        accountNumber: "PL61109010140000071219812874",
+        swift: "WBKPPLPP",
+        bankName: null,
+      },
+    ]);
+  });
+
+  it("offers each currency to one account only", async () => {
+    const { user } = await renderProfilePage({ profile: sellerProfile });
+
+    await user.click(screen.getByRole("button", { name: "Dodaj rachunek" }));
+
+    const added = within(screen.getByRole("listitem", { name: "Rachunek EUR" }));
+
+    await user.click(added.getByRole("combobox", { name: "Waluta" }));
+
+    const offered = screen.getAllByRole("option").map((option) => option.textContent);
+
+    expect(offered).toEqual(["EUR", "USD", "GBP", "CHF", "CZK", "SEK", "NOK", "DKK"]);
+  });
+
+  it("keeps an account with a wrong number out of the profile until it is removed", async () => {
+    const { user, saved, status, savedStatus } = await renderProfilePage({
+      profile: sellerProfile,
+    });
+
+    await user.click(screen.getByRole("button", { name: "Dodaj rachunek" }));
+
+    const added = within(screen.getByRole("listitem", { name: "Rachunek EUR" }));
+
+    await user.type(added.getByLabelText("Numer rachunku"), "PL61 1090 1014 0000 0712 1981 2875");
+    await user.tab();
+
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Ten numer rachunku ma błędną sumę kontrolną. Sprawdź cyfry.",
+    );
+    expect(status()).toHaveTextContent("Niezapisane · popraw: numer rachunku EUR");
+    expect(saved).toEqual([]);
+
+    await user.click(screen.getByRole("button", { name: "Usuń rachunek EUR" }));
+
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(status()).not.toHaveTextContent("Niezapisane");
+    expect(saved).toEqual([]);
+
+    await user.click(screen.getByRole("button", { name: "Usuń rachunek PLN" }));
+    await savedStatus();
+
+    expect(saved.map((input) => input.bankAccounts)).toEqual([[]]);
+  });
+
+  it("asks for the VAT exemption basis only from a taxpayer who is not a VAT payer", async () => {
+    const { user, saved, savedStatus } = await renderProfilePage();
+
+    expect(screen.queryByText("Podstawa zwolnienia z VAT")).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("switch", { name: "Czynny podatnik VAT" }));
+
+    expect(screen.getByRole("radio", { name: "Art. 113 ust. 1" })).toBeChecked();
+
+    await user.click(screen.getByRole("radio", { name: "Art. 113 ust. 9" }));
+    await savedStatus();
+
+    expect(saved.at(-1)).toMatchObject({ isVatPayer: false, vatExemptionBasis: "art113_9" });
+
+    await user.click(screen.getByRole("switch", { name: "Czynny podatnik VAT" }));
+
+    await waitFor(() => {
+      expect(saved.at(-1)).toMatchObject({ isVatPayer: true, vatExemptionBasis: "art113_9" });
+    });
+
+    expect(screen.queryByText("Podstawa zwolnienia z VAT")).not.toBeInTheDocument();
   });
 });

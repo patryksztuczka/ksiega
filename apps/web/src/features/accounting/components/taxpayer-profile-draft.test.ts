@@ -1,7 +1,21 @@
-import { IsoDate, NonNegativeGrosze } from "@ksiega/domain/accounting/money";
+import {
+  BankAccount,
+  BankAccountNumber,
+  BankName,
+  SwiftCode,
+} from "@ksiega/domain/accounting/bank-account";
+import { CurrencyCode, IsoDate, NonNegativeGrosze } from "@ksiega/domain/accounting/money";
+import {
+  City,
+  CountryCode,
+  PostalAddress,
+  PostalCode,
+  Street,
+} from "@ksiega/domain/accounting/postal-address";
 import { TaxOfficeCode } from "@ksiega/domain/accounting/tax-offices";
 import {
   AccidentRateBps,
+  BusinessName,
   ContactEmail,
   FirstName,
   LastName,
@@ -12,8 +26,28 @@ import {
 import { DateTime } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 
-import { draftOfTaxpayerProfile, resolveTaxpayerProfileDraft } from "./taxpayer-profile-draft.ts";
-import type { TaxpayerProfileDraft } from "./taxpayer-profile-draft.ts";
+import {
+  addBankAccountDraft,
+  draftOfTaxpayerProfile,
+  resolveTaxpayerProfileDraft,
+  tidyBankAccountNumber,
+  tidyPostalCode,
+} from "./taxpayer-profile-draft.ts";
+import type { BankAccountDraft, TaxpayerProfileDraft } from "./taxpayer-profile-draft.ts";
+
+const plnAccount = new BankAccount({
+  currency: CurrencyCode.make("PLN"),
+  accountNumber: BankAccountNumber.make("61109010140000071219812874"),
+  swift: null,
+  bankName: BankName.make("Santander"),
+});
+
+const eurAccount = new BankAccount({
+  currency: CurrencyCode.make("EUR"),
+  accountNumber: BankAccountNumber.make("PL27114020040000300201355387"),
+  swift: SwiftCode.make("BREXPLPWMBK"),
+  bankName: null,
+});
 
 const profile = new TaxpayerProfile({
   nip: Nip.make("5261040828"),
@@ -32,6 +66,15 @@ const profile = new TaxpayerProfile({
   priorYearRevenueGrosze: NonNegativeGrosze.make(15_000_050),
   mainPkdCode: PkdCode.make("62.01.Z"),
   otherPkdCodes: [PkdCode.make("62.02.Z")],
+  businessName: BusinessName.make("Jan Kowalski Software"),
+  businessAddress: new PostalAddress({
+    countryCode: CountryCode.make("PL"),
+    street: Street.make("ul. Prosta 12/3"),
+    postalCode: PostalCode.make("00-950"),
+    city: City.make("Warszawa"),
+  }),
+  bankAccounts: [plnAccount, eurAccount],
+  vatExemptionBasis: "art113_9",
   updatedAt: DateTime.makeUnsafe("2026-12-14T10:00:00Z"),
 });
 
@@ -44,6 +87,18 @@ const draft = (patch: Partial<TaxpayerProfileDraft> = {}): TaxpayerProfileDraft 
 
 const errorsOf = (patch: Partial<TaxpayerProfileDraft>) =>
   Object.fromEntries(resolveTaxpayerProfileDraft(draft(patch)).errors);
+
+const accountDraft = (patch: Partial<BankAccountDraft> = {}): BankAccountDraft => ({
+  id: 0,
+  currency: CurrencyCode.make("PLN"),
+  accountNumber: "61 1090 1014 0000 0712 1981 2874",
+  swift: "",
+  bankName: "",
+  ...patch,
+});
+
+const resolveAccounts = (...bankAccounts: ReadonlyArray<BankAccountDraft>) =>
+  resolveTaxpayerProfileDraft(draft({ bankAccounts }));
 
 describe("draftOfTaxpayerProfile", () => {
   it("writes amounts with a comma", () => {
@@ -62,7 +117,90 @@ describe("draftOfTaxpayerProfile", () => {
       defaultRate: "12",
       accidentPercent: "1,67",
       healthCalcMethod: "progressive",
+      businessName: "",
+      businessStreet: "",
+      businessPostalCode: "",
+      businessCity: "",
+      bankAccounts: [],
+      vatExemptionBasis: "art113_1",
     });
+  });
+
+  it("writes the address in three fields and account numbers in groups", () => {
+    expect(draftOfTaxpayerProfile(profile)).toMatchObject({
+      businessName: "Jan Kowalski Software",
+      businessStreet: "ul. Prosta 12/3",
+      businessPostalCode: "00-950",
+      businessCity: "Warszawa",
+      bankAccounts: [
+        {
+          id: 0,
+          currency: "PLN",
+          accountNumber: "61 1090 1014 0000 0712 1981 2874",
+          swift: "",
+          bankName: "Santander",
+        },
+        {
+          id: 1,
+          currency: "EUR",
+          accountNumber: "PL27 1140 2004 0000 3002 0135 5387",
+          swift: "BREXPLPWMBK",
+          bankName: "",
+        },
+      ],
+      vatExemptionBasis: "art113_9",
+    });
+  });
+});
+
+describe("addBankAccountDraft", () => {
+  it("starts an empty account in the first currency that has none", () => {
+    const first = addBankAccountDraft([]);
+    const third = addBankAccountDraft(draftOfTaxpayerProfile(profile).bankAccounts);
+
+    expect(first).toEqual([{ id: 0, currency: "PLN", accountNumber: "", swift: "", bankName: "" }]);
+    expect(third.at(-1)).toEqual({
+      id: 2,
+      currency: "USD",
+      accountNumber: "",
+      swift: "",
+      bankName: "",
+    });
+  });
+
+  it("adds nothing when every offered currency has an account", () => {
+    let accounts: ReadonlyArray<BankAccountDraft> = [];
+
+    for (let count = 0; count < 12; count += 1) accounts = addBankAccountDraft(accounts);
+
+    expect(accounts.map((account) => account.currency)).toEqual([
+      "PLN",
+      "EUR",
+      "USD",
+      "GBP",
+      "CHF",
+      "CZK",
+      "SEK",
+      "NOK",
+      "DKK",
+    ]);
+  });
+});
+
+describe("tidyBankAccountNumber", () => {
+  it("groups a complete number and leaves an unfinished one as typed", () => {
+    expect(tidyBankAccountNumber("pl27114020040000300201355387")).toBe(
+      "PL27 1140 2004 0000 3002 0135 5387",
+    );
+    expect(tidyBankAccountNumber("6110 9010")).toBe("6110 9010");
+  });
+});
+
+describe("tidyPostalCode", () => {
+  it("adds the dash to five digits and leaves anything else as typed", () => {
+    expect(tidyPostalCode(" 00950 ")).toBe("00-950");
+    expect(tidyPostalCode("00-950")).toBe("00-950");
+    expect(tidyPostalCode("0095")).toBe("0095");
   });
 });
 
@@ -71,6 +209,7 @@ describe("resolveTaxpayerProfileDraft", () => {
     expect(resolveTaxpayerProfileDraft(draftOfTaxpayerProfile(profile))).toEqual({
       input: profileInput,
       errors: new Map(),
+      bankAccountErrors: [],
     });
   });
 
@@ -164,5 +303,112 @@ describe("resolveTaxpayerProfileDraft", () => {
     expect(
       resolveTaxpayerProfileDraft(draft({ mainPkdCode: "", otherPkdCodes: [] })).input,
     ).toMatchObject({ mainPkdCode: null, otherPkdCodes: [] });
+  });
+
+  it("saves an empty business name as none and trims a typed one", () => {
+    expect(resolveTaxpayerProfileDraft(draft({ businessName: "  " })).input).toMatchObject({
+      businessName: null,
+    });
+    expect(
+      resolveTaxpayerProfileDraft(draft({ businessName: " Kowalski Studio " })).input,
+    ).toMatchObject({ businessName: "Kowalski Studio" });
+    expect(errorsOf({ businessName: "N".repeat(257) })).toEqual({
+      businessName: "Nazwa firmy mieści najwyżej 256 znaków.",
+    });
+  });
+
+  it("saves an address left empty as none", () => {
+    expect(
+      resolveTaxpayerProfileDraft(
+        draft({ businessStreet: "", businessPostalCode: " ", businessCity: "" }),
+      ),
+    ).toMatchObject({ input: { businessAddress: null }, errors: new Map() });
+  });
+
+  it("names the missing parts of a half-filled address", () => {
+    expect(errorsOf({ businessStreet: "", businessCity: "" })).toEqual({
+      businessStreet: "Podaj ulicę i numer albo wyczyść cały adres.",
+      businessCity: "Podaj miejscowość albo wyczyść cały adres.",
+    });
+    expect(errorsOf({ businessPostalCode: "" })).toEqual({
+      businessPostalCode: "Podaj kod pocztowy albo wyczyść cały adres.",
+    });
+    expect(resolveTaxpayerProfileDraft(draft({ businessCity: "" })).input).toBeUndefined();
+  });
+
+  it("reads a postal code typed without the dash and refuses any other form", () => {
+    expect(
+      resolveTaxpayerProfileDraft(draft({ businessPostalCode: "31042" })).input?.businessAddress,
+    ).toMatchObject({ countryCode: "PL", postalCode: "31-042" });
+    expect(errorsOf({ businessPostalCode: "3104" })).toEqual({
+      businessPostalCode: "Wpisz kod pocztowy w postaci 00-950.",
+    });
+  });
+
+  it("reads an account number typed with spaces and in lower case", () => {
+    const resolved = resolveAccounts(
+      accountDraft({ accountNumber: "pl27 1140 2004 0000 3002 0135 5387", swift: " brexplpw " }),
+    );
+
+    expect(resolved.bankAccountErrors).toEqual([]);
+    expect(resolved.input?.bankAccounts).toEqual([
+      new BankAccount({
+        currency: CurrencyCode.make("PLN"),
+        accountNumber: BankAccountNumber.make("PL27114020040000300201355387"),
+        swift: SwiftCode.make("BREXPLPW"),
+        bankName: null,
+      }),
+    ]);
+  });
+
+  it("blocks the profile while a new account has no number", () => {
+    const resolved = resolveAccounts(accountDraft(), accountDraft({ id: 1, accountNumber: "" }));
+
+    expect(resolved.input).toBeUndefined();
+    expect(resolved.bankAccountErrors).toEqual([
+      { id: 1, field: "accountNumber", message: "Podaj numer rachunku albo usuń ten rachunek." },
+    ]);
+  });
+
+  it("tells an account number of the wrong length from one with a wrong checksum", () => {
+    expect(resolveAccounts(accountDraft({ accountNumber: "6110 9010" })).bankAccountErrors).toEqual(
+      [
+        {
+          id: 0,
+          field: "accountNumber",
+          message: "Numer rachunku ma 26 cyfr. IBAN zaczyna się od kodu kraju, na przykład PL.",
+        },
+      ],
+    );
+    expect(
+      resolveAccounts(accountDraft({ accountNumber: "61 1090 1014 0000 0712 1981 2875" }))
+        .bankAccountErrors,
+    ).toEqual([
+      {
+        id: 0,
+        field: "accountNumber",
+        message: "Ten numer rachunku ma błędną sumę kontrolną. Sprawdź cyfry.",
+      },
+    ]);
+  });
+
+  it("refuses a SWIFT code of the wrong length and names its account", () => {
+    const resolved = resolveAccounts(accountDraft(), accountDraft({ id: 4, swift: "BREX" }));
+
+    expect(resolved.input).toBeUndefined();
+    expect(resolved.bankAccountErrors).toEqual([
+      {
+        id: 4,
+        field: "swift",
+        message: "Kod SWIFT ma 8 albo 11 znaków, na przykład WBKPPLPP. Możesz zostawić pole puste.",
+      },
+    ]);
+  });
+
+  it("keeps the VAT exemption basis when the taxpayer becomes a VAT payer", () => {
+    expect(resolveTaxpayerProfileDraft(draft({ isVatPayer: true })).input).toMatchObject({
+      isVatPayer: true,
+      vatExemptionBasis: "art113_9",
+    });
   });
 });
