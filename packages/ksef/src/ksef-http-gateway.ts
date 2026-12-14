@@ -10,7 +10,6 @@ import {
   KsefNumber,
 } from "@ksiega/domain/accounting/revenue-entry";
 import {
-  Cause,
   DateTime,
   Duration,
   Effect,
@@ -23,10 +22,11 @@ import {
   Schema,
 } from "effect";
 import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
-import type { HttpClientError } from "effect/http";
 
 import { parseFaInvoiceXml } from "./fa3-parser.ts";
 import { KsefAuthPendingError } from "./ksef-gateway.errors.ts";
+import { describeHttpFailure } from "./ksef-http-failure.ts";
+import type { KsefHttpFailure } from "./ksef-http-failure.ts";
 import { encryptKsefTokenWithCertificate } from "./x509-spki.ts";
 
 const KSEF_BASE_URLS: Readonly<Record<KsefEnvironment, string>> = {
@@ -102,56 +102,6 @@ const InvoiceMetadataPageResponse = Schema.Struct({
   isTruncated: Schema.Boolean,
   invoices: Schema.Array(InvoiceMetadataItem),
 });
-
-const KsefExceptionResponse = Schema.Struct({
-  exception: Schema.optional(
-    Schema.NullOr(
-      Schema.Struct({
-        exceptionDetailList: Schema.optional(
-          Schema.NullOr(
-            Schema.Array(
-              Schema.Struct({
-                exceptionCode: Schema.optional(Schema.Int),
-                exceptionDescription: Schema.optional(Schema.NullOr(Schema.String)),
-                details: Schema.optional(Schema.NullOr(Schema.Array(Schema.String))),
-              }),
-            ),
-          ),
-        ),
-      }),
-    ),
-  ),
-});
-
-type KsefHttpFailure = HttpClientError.HttpClientError | Schema.SchemaError | Cause.TimeoutError;
-
-const describeHttpFailure = (prefix: string, cause: KsefHttpFailure): Effect.Effect<string> => {
-  if (
-    !Predicate.isTagged(cause, "HttpClientError") ||
-    !Predicate.isTagged(cause.reason, "StatusCodeError")
-  ) {
-    return Effect.succeed(`${prefix}: ${Cause.pretty(Cause.fail(cause))}`);
-  }
-
-  const status = `${prefix} (HTTP ${String(cause.reason.response.status)})`;
-
-  return cause.reason.response.json.pipe(
-    Effect.flatMap(Schema.decodeUnknownEffect(KsefExceptionResponse)),
-    Effect.map((body) =>
-      (body.exception?.exceptionDetailList ?? []).map((detail) =>
-        [
-          detail.exceptionCode === undefined ? undefined : String(detail.exceptionCode),
-          detail.exceptionDescription,
-          ...(detail.details ?? []),
-        ]
-          .filter((part) => part !== undefined && part !== null && part !== "")
-          .join(" · "),
-      ),
-    ),
-    Effect.map((details) => (details.length === 0 ? status : `${status}: ${details.join("; ")}`)),
-    Effect.orElseSucceed(() => status),
-  );
-};
 
 const failWithReason =
   <E>(prefix: string, makeError: (reason: string) => E) =>

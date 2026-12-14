@@ -150,6 +150,46 @@ const decodeMetadataQuery = Schema.decodeUnknownSync(
   ),
 );
 
+const reasonWhenKsefAnswers = (
+  status: number,
+  body: Schema.Json,
+  headers: Readonly<Record<string, string>>,
+) =>
+  KsefGateway.use((gateway) =>
+    gateway.fetchSalesInvoices({
+      credentials: {
+        environment: "test",
+        nip: Nip.make("5261040828"),
+        token: Redacted.make("sample-ksef-token"),
+      },
+      dateFrom: IsoDate.make("2026-01-01"),
+      dateTo: IsoDate.make("2026-01-31"),
+    }),
+  ).pipe(
+    Effect.provide(
+      KsefHttpGateway.layer().pipe(
+        Layer.provide(
+          Layer.succeed(
+            HttpClient.HttpClient,
+            HttpClient.make((request) =>
+              Effect.succeed(
+                HttpClientResponse.fromWeb(
+                  request,
+                  new Response(JSON.stringify(body), {
+                    status,
+                    headers: { "content-type": "application/json", ...headers },
+                  }),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+    Effect.flip,
+    Effect.map((failure) => failure.reason),
+  );
+
 describe("KsefHttpGateway", () => {
   it.effect(
     "authenticates with a KSeF token and fetches a year of Subject1 invoices in windows KSeF accepts",
@@ -374,47 +414,90 @@ describe("KsefHttpGateway", () => {
 
   it.effect("puts the exception KSeF returns with an error status into the failure reason", () =>
     Effect.gen(function* () {
-      const mockHttp = Layer.succeed(
-        HttpClient.HttpClient,
-        HttpClient.make((request) =>
-          Effect.succeed(
-            HttpClientResponse.fromWeb(
-              request,
-              new Response(
-                JSON.stringify({
-                  exception: {
-                    exceptionDetailList: [
-                      {
-                        exceptionCode: 21405,
-                        exceptionDescription: "Błąd walidacji danych wejściowych.",
-                        details: ["Pole contextIdentifier jest wymagane."],
-                      },
-                    ],
-                  },
-                }),
-                { status: 400, headers: { "content-type": "application/json" } },
-              ),
-            ),
-          ),
-        ),
-      );
-
-      const failure = yield* KsefGateway.use((gateway) =>
-        gateway.fetchSalesInvoices({
-          credentials: {
-            environment: "test",
-            nip: Nip.make("5261040828"),
-            token: Redacted.make("sample-ksef-token"),
+      const reason = yield* reasonWhenKsefAnswers(
+        400,
+        {
+          exception: {
+            exceptionDetailList: [
+              {
+                exceptionCode: 21405,
+                exceptionDescription: "Błąd walidacji danych wejściowych.",
+                details: ["Pole contextIdentifier jest wymagane."],
+              },
+            ],
           },
-          dateFrom: IsoDate.make("2026-01-01"),
-          dateTo: IsoDate.make("2026-01-31"),
-        }),
-      ).pipe(Effect.provide(KsefHttpGateway.layer().pipe(Layer.provide(mockHttp))), Effect.flip);
+        },
+        {},
+      );
 
       assert.strictEqual(
-        failure.reason,
+        reason,
         "Nie udało się pobrać certyfikatów publicznych KSeF (HTTP 400): 21405 · Błąd walidacji danych wejściowych. · Pole contextIdentifier jest wymagane.",
       );
+    }),
+  );
+
+  it.effect("puts the errors of a problem-details answer into the failure reason", () =>
+    Effect.gen(function* () {
+      const reason = yield* reasonWhenKsefAnswers(
+        400,
+        {
+          title: "Bad Request",
+          status: 400,
+          detail: "Żądanie jest nieprawidłowe.",
+          errors: [
+            {
+              code: 21405,
+              description: "Błąd walidacji danych wejściowych.",
+              details: ["Wskazany kod formularza nie jest wspierany."],
+            },
+          ],
+        },
+        { "content-type": "application/problem+json" },
+      );
+
+      assert.strictEqual(
+        reason,
+        "Nie udało się pobrać certyfikatów publicznych KSeF (HTTP 400): 21405 · Błąd walidacji danych wejściowych. · Wskazany kod formularza nie jest wspierany.",
+      );
+    }),
+  );
+
+  it.effect("tells the user to generate a new token when the token lacks a permission", () =>
+    Effect.gen(function* () {
+      const reason = yield* reasonWhenKsefAnswers(
+        403,
+        {
+          title: "Forbidden",
+          status: 403,
+          detail: "Brak wymaganych uprawnień do wykonania operacji w bieżącym kontekście.",
+          reasonCode: "missing-permissions",
+          security: {
+            requiredAnyOfPermissions: ["InvoiceRead"],
+            presentPermissions: ["CredentialsRead"],
+          },
+        },
+        { "content-type": "application/problem+json" },
+      );
+
+      assert.match(reason, /Wygeneruj w KSeF nowy token/u);
+      assert.match(reason, /InvoiceRead, InvoiceWrite/u);
+    }),
+  );
+
+  it.effect("names the wait KSeF asks for when it limits the requests", () =>
+    Effect.gen(function* () {
+      const reason = yield* reasonWhenKsefAnswers(
+        429,
+        {
+          title: "Too Many Requests",
+          status: 429,
+          detail: "Przekroczono limit 20 żądań na minutę. Spróbuj ponownie po 30 sekundach.",
+        },
+        { "content-type": "application/problem+json", "retry-after": "30" },
+      );
+
+      assert.match(reason, /\(HTTP 429\).*Spróbuj ponownie za 30 s\./u);
     }),
   );
 });
