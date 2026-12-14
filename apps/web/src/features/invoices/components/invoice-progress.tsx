@@ -112,7 +112,7 @@ export const InvoiceProgress = ({ invoice }: { readonly invoice: InvoiceOnItsWay
           <p className="text-muted-foreground">
             {lastFailure === null
               ? "Nic nie musisz robić. Ta strona sama sprawdza, co odpowiedział KSeF, i pokaże wynik. Możesz ją też zamknąć. Status sprawdzi się, gdy wrócisz do faktur."
-              : "Ostatnia próba się nie powiodła, powód jest niżej. Ta strona próbuje dalej sama i pokaże wynik."}
+              : "Ta strona próbuje dalej sama i pokaże wynik. Możesz ją też zamknąć i wrócić później."}
           </p>
         </div>
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/70 pt-4">
