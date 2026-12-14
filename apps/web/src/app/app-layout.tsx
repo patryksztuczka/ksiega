@@ -18,7 +18,8 @@ import {
   UserRoundCogIcon,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
-import { Link, NavLink, Outlet, useNavigate, useSearchParams } from "react-router";
+import { useLayoutEffect, useRef } from "react";
+import { Link, NavLink, Outlet, useLocation, useNavigate, useSearchParams } from "react-router";
 
 import { authClient } from "../features/auth/index.ts";
 import { m } from "../paraglide/messages.js";
@@ -51,30 +52,97 @@ const initialsOf = (name: string): string => {
 
 const SectionNav = () => {
   const [searchParams] = useSearchParams();
+  const { pathname } = useLocation();
+  const track = useRef<HTMLDivElement>(null);
+  const pill = useRef<HTMLSpanElement>(null);
   const year = searchParams.get("rok");
   const yearQuery = year === null ? "" : `?rok=${encodeURIComponent(year)}`;
+
+  useLayoutEffect(() => {
+    const container = track.current;
+    const marker = pill.current;
+
+    if (container === null || marker === null) return undefined;
+
+    const place = () => {
+      const active = container.querySelector<HTMLElement>('[aria-current="page"]');
+
+      if (active === null) {
+        marker.style.opacity = "0";
+
+        return;
+      }
+
+      const box = active.getBoundingClientRect();
+
+      marker.style.opacity = "1";
+      marker.style.width = `${String(box.width)}px`;
+      marker.style.transform = `translateX(${String(box.left - container.getBoundingClientRect().left)}px)`;
+    };
+
+    const reveal = () => {
+      const active = container.querySelector<HTMLElement>('[aria-current="page"]');
+      const scroller = container.parentElement;
+
+      if (active === null || scroller === null) return;
+
+      if (scroller.scrollWidth <= scroller.clientWidth) return;
+
+      const box = active.getBoundingClientRect();
+      const view = scroller.getBoundingClientRect();
+      const margin = 16;
+
+      const behavior = "placed" in marker.dataset ? "smooth" : "instant";
+
+      if (box.left < view.left + margin) {
+        scroller.scrollBy({ left: box.left - view.left - margin, behavior });
+      } else if (box.right > view.right - margin) {
+        scroller.scrollBy({ left: box.right - view.right + margin, behavior });
+      }
+    };
+
+    place();
+    reveal();
+
+    const frame = requestAnimationFrame(() => {
+      marker.dataset["placed"] = "";
+    });
+
+    const observer = new ResizeObserver(place);
+
+    observer.observe(container);
+
+    return () => {
+      cancelAnimationFrame(frame);
+      observer.disconnect();
+    };
+  }, [pathname]);
 
   return (
     <nav
       aria-label={m.nav_sections()}
-      className="order-last -mx-4 flex w-[calc(100%+2rem)] items-center gap-1.5 overflow-x-auto px-4 pb-1 sm:-mx-8 sm:w-[calc(100%+4rem)] sm:px-8 xl:order-none xl:mx-0 xl:w-auto xl:overflow-visible xl:p-0"
+      className="order-last -mx-4 w-[calc(100%+2rem)] overflow-x-auto px-4 pb-1 sm:-mx-8 sm:w-[calc(100%+4rem)] sm:px-8 xl:order-none xl:mx-0 xl:w-auto xl:overflow-visible xl:p-0"
     >
-      {NAV_ITEMS.map(({ to, icon: Icon, label }) => (
-        <NavLink
-          key={to}
-          to={`${to}${yearQuery}`}
-          className={({ isActive }) =>
-            `inline-flex h-11 shrink-0 items-center gap-2 rounded-full px-4 text-sm whitespace-nowrap transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-ring/40 ${
-              isActive
-                ? "bg-primary font-semibold text-primary-foreground"
-                : "bg-card font-medium text-foreground/75 hover:text-foreground"
-            }`
-          }
-        >
-          <Icon aria-hidden="true" className="size-4" />
-          {label()}
-        </NavLink>
-      ))}
+      <div
+        ref={track}
+        className="relative flex w-max items-center gap-0.5 rounded-full bg-card p-1.5 shadow-card"
+      >
+        <span
+          ref={pill}
+          aria-hidden="true"
+          className="pointer-events-none absolute top-1.5 left-0 h-10 rounded-full bg-primary opacity-0 data-[placed]:transition-[transform,width,opacity] data-[placed]:duration-300 data-[placed]:ease-[cubic-bezier(0.3,0.7,0.2,1)] motion-reduce:transition-none"
+        />
+        {NAV_ITEMS.map(({ to, icon: Icon, label }) => (
+          <NavLink
+            key={to}
+            to={`${to}${yearQuery}`}
+            className="relative inline-flex h-10 shrink-0 items-center gap-2 rounded-full px-4 text-sm font-medium whitespace-nowrap text-foreground/70 transition-colors duration-200 outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/40 aria-[current=page]:text-primary-foreground"
+          >
+            <Icon aria-hidden="true" className="size-4" />
+            {label()}
+          </NavLink>
+        ))}
+      </div>
     </nav>
   );
 };
