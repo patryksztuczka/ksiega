@@ -1,6 +1,6 @@
 # Accounting
 
-A sole proprietor's Polish lump-sum revenue register (ewidencja przychodów), tax and ZUS calculations, KSeF 2.0 sales invoice import, and JPK_EWP(4) XML export. Every record belongs to one User, referenced by id.
+A sole proprietor's Polish lump-sum revenue register (ewidencja przychodów), tax and ZUS calculations, sales invoices written in the app and sent to KSeF 2.0, KSeF 2.0 sales invoice import, and JPK_EWP(4) XML export. Every record belongs to one User, referenced by id.
 
 ## Language
 
@@ -93,8 +93,32 @@ A User's link to a KSeF API 2.0 environment (`test`, `demo`, or `prod`) backed b
 _Avoid_: KSeF session, API key
 
 **KSeF Invoice**:
-A sales invoice retrieved from KSeF 2.0 together with its metadata and optional FA(3) line details, staged for rate assignment before booking into Revenue Entries.
+A sales invoice retrieved from KSeF 2.0 together with its metadata and optional FA(3) line details, staged for rate assignment before booking into Revenue Entries. It was issued somewhere else; an invoice written in the app is an Invoice.
 _Avoid_: Remote invoice, e-invoice
 
+**Buyer**:
+A customer (nabywca) saved for reuse: a name, one tax identifier (a Polish NIP, an EU VAT number, another foreign identifier, or none for a consumer), a postal address and an optional e-mail. An Invoice copies the Buyer's data when the Buyer is picked and never reads it again.
+_Avoid_: Customer, client, counterparty, contractor
+
+**Invoice**:
+A sales invoice written in the app. It is an Invoice Draft until it is sent, then Sending, Processing, and Accepted once KSeF assigns its KSeF Number (Accounting ADR 0004).
+_Avoid_: Issued invoice, sales document, KSeF Invoice
+
+**Invoice Draft**:
+An Invoice in the Draft status. It may be incomplete, can be edited and removed, and is the only status the User can change.
+_Avoid_: Unsent invoice, proforma, template
+
+**Invoice Document**:
+The content of an Invoice as it is sent: seller, buyer, lines, total, payment, VAT Treatment and Lump-sum Rate. It is frozen at the moment of sending, together with its exact FA(3) XML, and holds its own copy of the seller's and the buyer's data.
+_Avoid_: Snapshot, payload, invoice body
+
+**VAT Treatment**:
+How VAT applies to a whole Invoice: exempt under the seller's VAT Exemption Basis, reverse charge for a business in another EU member state, or outside Polish VAT for a buyer outside the EU.
+_Avoid_: VAT rate, tax code
+
+**Revenue Booking**:
+What sending an Invoice means for the revenue register, fixed when the Invoice is sent. Either the Revenue Date, Lump-sum Rate, PLN Amount and Foreign Currency Basis of the Revenue Entry that acceptance will record, or the reason no Revenue Entry will be recorded: the invoice went to a KSeF test environment, or the seller settles on a cash basis and the buyer has not paid yet.
+_Avoid_: Posting, booking entry
+
 **User**:
-Owned by Identity. For Accounting, the sole proprietor who owns a Taxpayer Profile, Revenue Entries, ZUS Periods, ZUS Payments, and KSeF Connection, referenced by id. See [Identity](../identity/GLOSSARY.md).
+Owned by Identity. For Accounting, the sole proprietor who owns a Taxpayer Profile, Revenue Entries, ZUS Periods, ZUS Payments, Buyers, Invoices, and KSeF Connection, referenced by id. See [Identity](../identity/GLOSSARY.md).

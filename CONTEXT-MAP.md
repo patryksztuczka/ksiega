@@ -2,7 +2,7 @@
 
 ## Contexts
 
-- [Accounting](./docs/internals/accounting/GLOSSARY.md): owns a User's Taxpayer Profile, Revenue Entries (ewidencja przychodów), ZUS Payments, lump-sum tax calculations, KSeF 2.0 invoice import, and JPK_EWP(4) XML export.
+- [Accounting](./docs/internals/accounting/GLOSSARY.md): owns a User's Taxpayer Profile, Revenue Entries (ewidencja przychodów), ZUS Payments, lump-sum tax calculations, Buyers and the Invoices written in the app and sent to KSeF 2.0, KSeF 2.0 invoice import, and JPK_EWP(4) XML export.
 - [Identity](./docs/internals/identity/GLOSSARY.md): owns every User, how they sign in and their Sessions. Sign-in runs on better-auth (Identity ADR 0001).
 
 ## Relationships
