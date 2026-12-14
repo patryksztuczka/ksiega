@@ -1,5 +1,6 @@
 import { RegistryProvider } from "@effect/atom-react";
 import { AccountingClient } from "@ksiega/client-runtime/accounting";
+import type { AccountingClientApi } from "@ksiega/client-runtime/accounting";
 import { clientLayer } from "@ksiega/client-runtime/atom-runtime";
 import { McpClientDirectory, SignInMethodsClient } from "@ksiega/client-runtime/identity";
 import { InvoiceNotFoundError } from "@ksiega/domain/accounting/accounting.errors";
@@ -7,6 +8,7 @@ import { BankAccount, BankAccountNumber, BankName } from "@ksiega/domain/account
 import { Buyer, BuyerId, BuyerName, BuyerTaxIdentifier } from "@ksiega/domain/accounting/buyer";
 import type { BuyerListing, SaveBuyerInput } from "@ksiega/domain/accounting/buyer";
 import {
+  draftContentOf,
   Invoice,
   InvoiceBooking,
   InvoiceBuyer,
@@ -170,16 +172,48 @@ export const booking = InvoiceBooking.cases.Planned.make({
   foreignCurrency: null,
 });
 
-export const acceptedInvoice = Invoice.cases.Accepted.make({
+const frozen = {
   id: SENT_ID,
   buyerId: BUYER_ID,
   document: issuedDocument,
   booking,
   ksefEnvironment: "test",
   frozenAt: NOW,
+} as const;
+
+export const sendingInvoice = Invoice.cases.Sending.make({ ...frozen, lastFailure: null });
+
+export const processingInvoice = Invoice.cases.Processing.make({
+  ...frozen,
+  submission: {
+    sessionReference: "20261214-SE-0000000001",
+    invoiceReference: "20261214-EE-0000000001",
+    submittedAt: NOW,
+  },
+  lastFailure: null,
+});
+
+export const acceptedInvoice = Invoice.cases.Accepted.make({
+  ...frozen,
   ksefNumber: KsefNumber.make("5261040828-20261201-ABCDEF-123456-AB"),
   acceptedAt: NOW,
 });
+
+export const rejectedDraft = Invoice.cases.Draft.make({
+  id: SENT_ID,
+  revision: 2,
+  content: draftContentOf(frozen),
+  rejection: {
+    code: 450,
+    reason: "Błąd weryfikacji semantyki dokumentu faktury",
+    rejectedAt: NOW,
+  },
+  updatedAt: NOW,
+});
+
+export const INVOICE_XML = "<Faktura><P_2>ZAŻÓŁĆ/16/2026</P_2></Faktura>";
+
+export const INVOICE_XML_SHA256 = "MT1otTDEPKVY6Ebxd4fJQ56TmmZ8qwToLv-_7GWPTbU";
 
 interface InvoicesSetup {
   readonly path: string;
@@ -188,6 +222,9 @@ interface InvoicesSetup {
   readonly sent?: ReadonlyArray<Invoice>;
   readonly buyers?: ReadonlyArray<Buyer>;
   readonly review?: InvoiceReview;
+  readonly reviewAfterSending?: InvoiceReview;
+  readonly send?: AccountingClientApi["sendInvoice"];
+  readonly checks?: ReadonlyArray<Invoice>;
 }
 
 export const renderInvoices = ({
@@ -197,11 +234,20 @@ export const renderInvoices = ({
   sent = [],
   buyers = [],
   review,
+  reviewAfterSending = review,
+  send,
+  checks = [],
 }: InvoicesSetup) => {
-  const stored = new Map(drafts.map((draft) => [draft.id, draft]));
+  const stored = new Map<InvoiceId, Invoice>(
+    [...drafts, ...sent].map((invoice) => [invoice.id, invoice]),
+  );
+
   const savedDrafts: Array<InvoiceDraftContent> = [];
   const savedBuyers: Array<SaveBuyerInput> = [];
   const removedDrafts: Array<InvoiceId> = [];
+  const sentRevisions: Array<number> = [];
+  const checkedInvoices: Array<InvoiceId> = [];
+  const answers = [...checks];
 
   const layer = Layer.mergeAll(
     Layer.mock(AccountingClient, {
@@ -220,10 +266,10 @@ export const renderInvoices = ({
 
           return new Buyer({ ...input, updatedAt: NOW });
         }),
-      listInvoices: () => Effect.sync(() => [...stored.values(), ...sent]),
+      listInvoices: () => Effect.sync(() => [...stored.values()]),
       getInvoice: (id) =>
         Effect.suspend(() => {
-          const found = stored.get(id) ?? sent.find((invoice) => invoice.id === id);
+          const found = stored.get(id);
 
           return found === undefined
             ? Effect.fail(new InvoiceNotFoundError({ id }))
@@ -235,7 +281,13 @@ export const renderInvoices = ({
         ),
       saveInvoiceDraft: (id, content) =>
         Effect.sync(() => {
-          const draft = draftOf(id, content, (stored.get(id)?.revision ?? 0) + 1);
+          const saved = stored.get(id);
+
+          const draft = draftOf(
+            id,
+            content,
+            saved !== undefined && Invoice.guards.Draft(saved) ? saved.revision + 1 : 1,
+          );
 
           savedDrafts.push(content);
           stored.set(id, draft);
@@ -248,9 +300,34 @@ export const renderInvoices = ({
           stored.delete(id);
         }),
       reviewInvoice: (id) =>
-        review === undefined
-          ? Effect.fail(new InvoiceNotFoundError({ id }))
-          : Effect.succeed(review),
+        Effect.suspend(() => {
+          const answer = sentRevisions.length === 0 ? review : reviewAfterSending;
+
+          return answer === undefined
+            ? Effect.fail(new InvoiceNotFoundError({ id }))
+            : Effect.succeed(answer);
+        }),
+      sendInvoice: (id, revision) =>
+        Effect.suspend(() => {
+          sentRevisions.push(revision);
+
+          return send === undefined
+            ? Effect.fail(new InvoiceNotFoundError({ id }))
+            : Effect.tap(send(id, revision), (answer) => Effect.sync(() => stored.set(id, answer)));
+        }),
+      checkInvoice: (id) =>
+        Effect.suspend(() => {
+          const answer = answers.shift() ?? stored.get(id);
+
+          checkedInvoices.push(id);
+
+          if (answer === undefined) return Effect.fail(new InvoiceNotFoundError({ id }));
+
+          stored.set(id, answer);
+
+          return Effect.succeed(answer);
+        }),
+      getInvoiceXml: () => Effect.succeed({ fileName: "faktura-6-12-2026.xml", xml: INVOICE_XML }),
     }),
     Layer.mock(SignInMethodsClient, {}),
     Layer.mock(McpClientDirectory, {}),
@@ -276,6 +353,8 @@ export const renderInvoices = ({
     savedDrafts,
     savedBuyers,
     removedDrafts,
+    sentRevisions,
+    checkedInvoices,
     savedStatus,
   };
 };
