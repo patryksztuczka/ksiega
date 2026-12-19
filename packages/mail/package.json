@@ -9,7 +9,9 @@
     "test:integration": "vp test"
   },
   "dependencies": {
+    "@alchemy.run/cloudflare": "catalog:",
     "@ksiega/core": "workspace:*",
+    "alchemy": "catalog:",
     "effect": "catalog:"
   },
   "devDependencies": {
