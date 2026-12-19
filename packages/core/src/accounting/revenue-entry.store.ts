@@ -1,3 +1,4 @@
+import type { InvoiceId } from "@ksiega/domain/accounting/invoice";
 import type { IsoDate } from "@ksiega/domain/accounting/money";
 import type {
   KsefNumber,
@@ -17,6 +18,13 @@ export interface InsertRevenueEntry {
   readonly createdAt: DateTime.Utc;
 }
 
+export interface BookInvoiceRevenue {
+  readonly ownerId: UserId;
+  readonly invoiceId: InvoiceId;
+  readonly entry: NewRevenueEntry & { readonly ksefNumber: KsefNumber };
+  readonly createdAt: DateTime.Utc;
+}
+
 export interface RevenueEntryStoreApi {
   readonly listByOwnerAndYear: (
     ownerId: UserId,
@@ -32,6 +40,7 @@ export interface RevenueEntryStoreApi {
     ksefNumbers: ReadonlyArray<KsefNumber>,
   ) => Effect.Effect<ReadonlySet<KsefNumber>>;
   readonly insert: (record: InsertRevenueEntry) => Effect.Effect<RevenueEntry>;
+  readonly bookInvoiceOnce: (record: BookInvoiceRevenue) => Effect.Effect<void>;
   readonly insertMany: (
     records: ReadonlyArray<InsertRevenueEntry>,
   ) => Effect.Effect<ReadonlyArray<RevenueEntry>>;

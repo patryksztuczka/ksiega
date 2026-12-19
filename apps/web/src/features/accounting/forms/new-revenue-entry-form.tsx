@@ -6,14 +6,13 @@ import {
   formatGroszeDecimal,
   Grosze,
   IsoDate,
-  LUMP_SUM_RATES,
   parseDecimalToGrosze,
   parseDecimalToRateScaled,
 } from "@ksiega/domain/accounting/money";
 import type { LumpSumRate } from "@ksiega/domain/accounting/money";
+import { CountryCode } from "@ksiega/domain/accounting/postal-address";
 import {
   CounterpartyTaxId,
-  CountryCode,
   DocumentNumber,
   EntryNotes,
   ForeignCurrencyBasis,
@@ -22,27 +21,58 @@ import {
 } from "@ksiega/domain/accounting/revenue-entry";
 import type { NewRevenueEntry } from "@ksiega/domain/accounting/revenue-entry";
 import { Button } from "@ksiega/ui/components/button";
+import { Checkbox } from "@ksiega/ui/components/checkbox";
+import { DatePicker } from "@ksiega/ui/components/date-picker";
+import { Field } from "@ksiega/ui/components/field";
 import { Input } from "@ksiega/ui/components/input";
-import { Label } from "@ksiega/ui/components/label";
+import { Select } from "@ksiega/ui/components/select";
+import { SheetBody, SheetClose, SheetFooter } from "@ksiega/ui/components/sheet";
 import { Cause, Exit, Option } from "effect";
 import { useState } from "react";
-import type { FormEvent } from "react";
+import type { FormEvent, ReactNode } from "react";
 
+import { Notice } from "../../../shared/feedback/notice.tsx";
 import {
   describeAccountingError,
-  formatLumpSumRate,
+  LUMP_SUM_RATE_OPTIONS,
   formatRateScaled,
   todayIsoDate,
 } from "../components/accounting-format.ts";
 
-const CURRENCIES = ["PLN", "EUR", "USD", "GBP", "CHF"] as const;
+const CURRENCY_OPTIONS = [
+  { value: "PLN", label: "PLN", hint: "złoty polski" },
+  { value: "EUR", label: "EUR", hint: "euro" },
+  { value: "USD", label: "USD", hint: "dolar amerykański" },
+  { value: "GBP", label: "GBP", hint: "funt szterling" },
+  { value: "CHF", label: "CHF", hint: "frank szwajcarski" },
+];
 
 interface NewRevenueEntryFormProps {
   readonly defaultRate: LumpSumRate;
+  readonly failure?: string | undefined;
   readonly onCreate: (input: NewRevenueEntry) => Promise<boolean>;
+  readonly onDone?: () => void;
 }
 
-export const NewRevenueEntryForm = ({ defaultRate, onCreate }: NewRevenueEntryFormProps) => {
+const FormSection = ({
+  title,
+  children,
+}: {
+  readonly title: string;
+  readonly children: ReactNode;
+}) => (
+  <fieldset className="grid gap-4">
+    <legend className="mb-4 text-sm font-semibold">{title}</legend>
+    <div className="grid gap-4 sm:grid-cols-2">{children}</div>
+  </fieldset>
+);
+
+export const NewRevenueEntryForm = ({
+  defaultRate,
+  failure,
+  onCreate,
+  onDone,
+}: NewRevenueEntryFormProps) => {
   const today = todayIsoDate();
   const [entryDate, setEntryDate] = useState<string>(today);
   const [revenueDate, setRevenueDate] = useState<string>(today);
@@ -60,6 +90,7 @@ export const NewRevenueEntryForm = ({ defaultRate, onCreate }: NewRevenueEntryFo
   const [notes, setNotes] = useState("");
   const [validationError, setValidationError] = useState<string | undefined>(undefined);
   const [submitting, setSubmitting] = useState(false);
+  const [addAnother, setAddAnother] = useState(false);
 
   const [nbpState, fetchNbp] = useAtom(lookupNbpRate, { mode: "promiseExit" });
 
@@ -219,193 +250,183 @@ export const NewRevenueEntryForm = ({ defaultRate, onCreate }: NewRevenueEntryFo
       setExchangeRateDate("");
       setAmountPln("");
       setNotes("");
+
+      if (!addAnother) onDone?.();
     }
   };
 
   return (
-    <form onSubmit={handleSubmit} className="grid gap-4 rounded-lg border bg-card p-4">
-      <div className="grid gap-3 sm:grid-cols-4">
-        <div className="grid gap-1.5">
-          <Label htmlFor="rev-entry-date">Data wpisu (K_2)</Label>
-          <Input
-            id="rev-entry-date"
-            type="date"
-            value={entryDate}
-            onChange={(event) => setEntryDate(event.target.value)}
-            required
-          />
-        </div>
-        <div className="grid gap-1.5">
-          <Label htmlFor="rev-date">Data przychodu (K_3)</Label>
-          <Input
-            id="rev-date"
-            type="date"
-            value={revenueDate}
-            onChange={(event) => setRevenueDate(event.target.value)}
-            required
-          />
-        </div>
-        <div className="grid gap-1.5 sm:col-span-2">
-          <Label htmlFor="rev-doc">Numer dowodu / faktury (K_4)</Label>
-          <Input
-            id="rev-doc"
-            placeholder="np. FV/2026/01/001"
-            value={documentNumber}
-            onChange={(event) => setDocumentNumber(event.target.value)}
-            required
-          />
-        </div>
-      </div>
+    <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
+      <SheetBody className="grid content-start gap-7">
+        <FormSection title="Dokument">
+          <Field label="Data wpisu (K_2)" htmlFor="rev-entry-date">
+            <DatePicker
+              id="rev-entry-date"
+              value={entryDate}
+              onValueChange={setEntryDate}
+              required
+            />
+          </Field>
+          <Field label="Data przychodu (K_3)" htmlFor="rev-date">
+            <DatePicker id="rev-date" value={revenueDate} onValueChange={setRevenueDate} required />
+          </Field>
+          <Field label="Numer dowodu / faktury (K_4)" htmlFor="rev-doc" className="sm:col-span-2">
+            <Input
+              id="rev-doc"
+              placeholder="np. FV/2026/01/001"
+              value={documentNumber}
+              onChange={(event) => setDocumentNumber(event.target.value)}
+              required
+            />
+          </Field>
+          <Field label="Numer KSeF (K_5, opcjonalnie)" htmlFor="rev-ksef" className="sm:col-span-2">
+            <Input
+              id="rev-ksef"
+              className="font-mono text-xs md:text-xs"
+              placeholder="5261040828-20260131-ABCDEF-123456-AB"
+              value={ksefNumber}
+              onChange={(event) => setKsefNumber(event.target.value)}
+            />
+          </Field>
+        </FormSection>
 
-      <div className="grid gap-3 sm:grid-cols-4">
-        <div className="grid gap-1.5 sm:col-span-2">
-          <Label htmlFor="rev-ksef">Numer KSeF (K_5, opcjonalnie)</Label>
-          <Input
-            id="rev-ksef"
-            className="font-mono text-xs"
-            placeholder="5261040828-20260131-ABCDEF-123456-AB"
-            value={ksefNumber}
-            onChange={(event) => setKsefNumber(event.target.value)}
-          />
-        </div>
-        <div className="grid gap-1.5">
-          <Label htmlFor="rev-country">Kraj (K_6)</Label>
-          <Input
-            id="rev-country"
-            maxLength={2}
-            placeholder="PL"
-            value={countryCode}
-            onChange={(event) => setCountryCode(event.target.value.toUpperCase())}
-          />
-        </div>
-        <div className="grid gap-1.5">
-          <Label htmlFor="rev-nip">NIP / ID kontrahenta (K_7)</Label>
-          <Input
-            id="rev-nip"
-            placeholder="opcjonalnie"
-            value={counterpartyTaxId}
-            onChange={(event) => setCounterpartyTaxId(event.target.value)}
-          />
-        </div>
-      </div>
+        <FormSection title="Kwota i stawka">
+          <Field label="Waluta faktury" htmlFor="rev-currency" className="sm:col-span-2">
+            <Select
+              id="rev-currency"
+              value={currency}
+              onValueChange={setCurrency}
+              options={CURRENCY_OPTIONS}
+            />
+          </Field>
 
-      <div className="grid gap-3 sm:grid-cols-4">
-        <div className="grid gap-1.5">
-          <Label htmlFor="rev-currency">Waluta faktury</Label>
-          <select
-            id="rev-currency"
-            value={currency}
-            onChange={(event) => setCurrency(event.target.value)}
-            className="h-9 rounded-md border bg-background px-2.5 text-sm"
-          >
-            {CURRENCIES.map((code) => (
-              <option key={code} value={code}>
-                {code}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        {isForeign ? (
-          <>
-            <div className="grid gap-1.5">
-              <Label htmlFor="rev-orig-amount">Kwota ({currency})</Label>
-              <Input
-                id="rev-orig-amount"
-                className="font-mono"
-                placeholder="1000,00"
-                value={originalAmount}
-                onChange={(event) => {
-                  setOriginalAmount(event.target.value);
-                  recalcPlnFromForeign(event.target.value, exchangeRate);
-                }}
-              />
-            </div>
-            <div className="grid gap-1.5">
-              <Label htmlFor="rev-rate">Kurs NBP (D-1)</Label>
-              <div className="flex gap-1.5">
+          {isForeign ? (
+            <>
+              <Field label={`Kwota (${currency})`} htmlFor="rev-orig-amount">
                 <Input
-                  id="rev-rate"
-                  className="font-mono"
-                  placeholder="4,3210"
-                  value={exchangeRate}
+                  id="rev-orig-amount"
+                  className="figure"
+                  inputMode="decimal"
+                  placeholder="1000,00"
+                  value={originalAmount}
                   onChange={(event) => {
-                    setExchangeRate(event.target.value);
-                    recalcPlnFromForeign(originalAmount, event.target.value);
+                    setOriginalAmount(event.target.value);
+                    recalcPlnFromForeign(event.target.value, exchangeRate);
                   }}
                 />
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  disabled={nbpState.waiting}
-                  onClick={handleLookupNbp}
-                >
-                  NBP
-                </Button>
-              </div>
-              {exchangeRateTable !== "" ? (
-                <span className="text-xs text-muted-foreground">
-                  {exchangeRateTable} ({exchangeRateDate})
-                </span>
-              ) : undefined}
-            </div>
-          </>
-        ) : undefined}
+              </Field>
+              <Field
+                label="Kurs NBP (D-1)"
+                htmlFor="rev-rate"
+                hint={
+                  exchangeRateTable === ""
+                    ? "Średni kurs z dnia roboczego przed datą przychodu."
+                    : `${exchangeRateTable} (${exchangeRateDate})`
+                }
+              >
+                <div className="flex gap-2">
+                  <Input
+                    id="rev-rate"
+                    className="figure"
+                    inputMode="decimal"
+                    placeholder="4,3210"
+                    value={exchangeRate}
+                    onChange={(event) => {
+                      setExchangeRate(event.target.value);
+                      recalcPlnFromForeign(originalAmount, event.target.value);
+                    }}
+                  />
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    aria-busy={nbpState.waiting}
+                    disabled={nbpState.waiting}
+                    onClick={handleLookupNbp}
+                  >
+                    NBP
+                  </Button>
+                </div>
+              </Field>
+            </>
+          ) : undefined}
 
-        <div className="grid gap-1.5">
-          <Label htmlFor="rev-pln">Przychód w PLN (K_8)</Label>
-          <Input
-            id="rev-pln"
-            className="font-mono"
-            placeholder="10000,00 (ujemna = korekta)"
-            value={amountPln}
-            onChange={(event) => setAmountPln(event.target.value)}
-            required
-          />
-        </div>
-
-        <div className="grid gap-1.5">
-          <Label htmlFor="rev-rate-select">Stawka ryczałtu (K_9)</Label>
-          <select
-            id="rev-rate-select"
-            value={lumpSumRate}
-            onChange={(event) => {
-              const found = LUMP_SUM_RATES.find((rate) => rate === event.target.value);
-
-              if (found !== undefined) setLumpSumRate(found);
-            }}
-            className="h-9 rounded-md border bg-background px-2.5 font-mono text-sm"
+          <Field
+            label="Przychód w PLN (K_8)"
+            htmlFor="rev-pln"
+            hint="Kwota ujemna oznacza korektę."
           >
-            {LUMP_SUM_RATES.map((rate) => (
-              <option key={rate} value={rate}>
-                {formatLumpSumRate(rate)}
-              </option>
-            ))}
-          </select>
-        </div>
-      </div>
+            <Input
+              id="rev-pln"
+              className="figure"
+              inputMode="decimal"
+              placeholder="10000,00"
+              value={amountPln}
+              onChange={(event) => setAmountPln(event.target.value)}
+              required
+            />
+          </Field>
+          <Field label="Stawka ryczałtu (K_9)" htmlFor="rev-rate-select">
+            <Select
+              id="rev-rate-select"
+              value={lumpSumRate}
+              onValueChange={setLumpSumRate}
+              options={LUMP_SUM_RATE_OPTIONS}
+            />
+          </Field>
+        </FormSection>
 
-      <div className="grid gap-3 sm:grid-cols-4 sm:items-end">
-        <div className="grid gap-1.5 sm:col-span-3">
-          <Label htmlFor="rev-notes">Uwagi (K_10, opcjonalnie)</Label>
-          <Input
-            id="rev-notes"
-            placeholder="np. opis usługi lub data otrzymania przychodu"
-            value={notes}
-            onChange={(event) => setNotes(event.target.value)}
+        <FormSection title="Kontrahent i uwagi">
+          <Field label="Kraj (K_6)" htmlFor="rev-country">
+            <Input
+              id="rev-country"
+              maxLength={2}
+              placeholder="PL"
+              value={countryCode}
+              onChange={(event) => setCountryCode(event.target.value.toUpperCase())}
+            />
+          </Field>
+          <Field label="NIP / ID kontrahenta (K_7)" htmlFor="rev-nip">
+            <Input
+              id="rev-nip"
+              className="font-mono"
+              placeholder="opcjonalnie"
+              value={counterpartyTaxId}
+              onChange={(event) => setCounterpartyTaxId(event.target.value)}
+            />
+          </Field>
+          <Field label="Uwagi (K_10, opcjonalnie)" htmlFor="rev-notes" className="sm:col-span-2">
+            <Input
+              id="rev-notes"
+              placeholder="np. opis usługi lub data otrzymania przychodu"
+              value={notes}
+              onChange={(event) => setNotes(event.target.value)}
+            />
+          </Field>
+        </FormSection>
+
+        {validationError === undefined ? undefined : (
+          <Notice tone="error">{validationError}</Notice>
+        )}
+        {failure === undefined ? undefined : <Notice tone="error">{failure}</Notice>}
+      </SheetBody>
+
+      <SheetFooter>
+        <label className="mr-auto flex cursor-pointer items-center gap-2.5 text-sm">
+          <Checkbox
+            checked={addAnother}
+            onCheckedChange={(checked) => setAddAnother(checked === true)}
           />
-        </div>
+          Dodaj kolejny wpis
+        </label>
+        <SheetClose asChild>
+          <Button type="button" variant="secondary">
+            Anuluj
+          </Button>
+        </SheetClose>
         <Button type="submit" disabled={submitting}>
           {submitting ? "Zapisywanie…" : "Dodaj wpis do ewidencji"}
         </Button>
-      </div>
-
-      {validationError === undefined ? undefined : (
-        <p role="alert" className="text-sm text-destructive">
-          {validationError}
-        </p>
-      )}
+      </SheetFooter>
     </form>
   );
 };

@@ -3,8 +3,9 @@ import { useState } from "react";
 import { Link, useSearchParams } from "react-router";
 
 import { m } from "../../../paraglide/messages.js";
+import { Notice } from "../../../shared/feedback/notice.tsx";
 import { useAuthGateway } from "../api/auth-gateway-context.tsx";
-import { AuthPage, Notice, PRIMARY_ACTION } from "../components/auth-page.tsx";
+import { AuthPage, PRIMARY_ACTION } from "../components/auth-page.tsx";
 import { absoluteUrl, safeRedirectTo } from "../redirect-to.ts";
 import { EmailOnlyForm } from "./email-form.tsx";
 

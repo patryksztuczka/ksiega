@@ -7,6 +7,12 @@ import {
   ZusPeriodStore,
 } from "@ksiega/core/accounting";
 import {
+  BankAccount,
+  BankAccountNumber,
+  BankName,
+  SwiftCode,
+} from "@ksiega/domain/accounting/bank-account";
+import {
   CurrencyCode,
   ExchangeRateScaled,
   Grosze,
@@ -14,8 +20,14 @@ import {
   NonNegativeGrosze,
 } from "@ksiega/domain/accounting/money";
 import {
-  CounterpartyTaxId,
+  City,
   CountryCode,
+  PostalAddress,
+  PostalCode,
+  Street,
+} from "@ksiega/domain/accounting/postal-address";
+import {
+  CounterpartyTaxId,
   DocumentNumber,
   EntryNotes,
   ForeignCurrencyBasis,
@@ -24,11 +36,14 @@ import {
 import { TaxOfficeCode } from "@ksiega/domain/accounting/tax-offices";
 import {
   AccidentRateBps,
+  BusinessName,
   ContactEmail,
   FirstName,
   LastName,
   Nip,
+  PkdCode,
 } from "@ksiega/domain/accounting/taxpayer-profile";
+import type { TaxpayerProfileInput } from "@ksiega/domain/accounting/taxpayer-profile";
 import { CalendarMonth, TaxYear } from "@ksiega/domain/accounting/zus-payment";
 import type { ZusPeriodInput } from "@ksiega/domain/accounting/zus-period";
 import { UserId } from "@ksiega/domain/identity/user";
@@ -42,6 +57,10 @@ const alice = UserId.make("user-alice");
 
 const bob = UserId.make("user-bob");
 
+const carol = UserId.make("user-carol");
+
+const dave = UserId.make("user-dave");
+
 const now = DateTime.makeUnsafe("2026-12-13T12:00:00.000Z");
 
 const seedUsers = Effect.gen(function* () {
@@ -50,8 +69,59 @@ const seedUsers = Effect.gen(function* () {
   yield* sql`
     insert into "users" ("id", "name", "email", "emailVerified")
     values ('user-alice', 'Alice', 'alice@example.com', true),
-           ('user-bob', 'Bob', 'bob@example.com', true)
+           ('user-bob', 'Bob', 'bob@example.com', true),
+           ('user-carol', 'Carol', 'carol@example.com', true),
+           ('user-dave', 'Dave', 'dave@example.com', true)
   `;
+});
+
+const carolProfile: TaxpayerProfileInput = {
+  nip: Nip.make("5261040828"),
+  firstName: FirstName.make("Karolina"),
+  lastName: LastName.make("Wilk"),
+  birthDate: IsoDate.make("1988-11-03"),
+  taxOfficeCode: TaxOfficeCode.make("1435"),
+  email: null,
+  phone: null,
+  isVatPayer: true,
+  cashBasisPit: false,
+  settlementPeriod: "monthly",
+  defaultRate: "12",
+  accidentRateBps: AccidentRateBps.make(167),
+  healthCalcMethod: "progressive",
+  priorYearRevenueGrosze: null,
+  mainPkdCode: null,
+  otherPkdCodes: [],
+  businessName: null,
+  businessAddress: null,
+  bankAccounts: [],
+  vatExemptionBasis: "art113_1",
+};
+
+const bankAccount = (
+  currency: string,
+  accountNumber: string,
+  swift: string | null = null,
+  bankName: string | null = null,
+) =>
+  new BankAccount({
+    currency: CurrencyCode.make(currency),
+    accountNumber: BankAccountNumber.make(accountNumber),
+    swift: swift === null ? null : SwiftCode.make(swift),
+    bankName: bankName === null ? null : BankName.make(bankName),
+  });
+
+const plnAccount = bankAccount("PLN", "61109010140000071219812874", null, "Santander");
+
+const eurAccount = bankAccount("EUR", "PL27114020040000300201355387", "BREXPLPWMBK");
+
+const usdAccount = bankAccount("USD", "DE89370400440532013000", "COBADEFFXXX", "Commerzbank");
+
+const warsawAddress = new PostalAddress({
+  countryCode: CountryCode.make("PL"),
+  street: Street.make("ul. Prosta 12/3"),
+  postalCode: PostalCode.make("00-950"),
+  city: City.make("Warszawa"),
 });
 
 const zusPeriod = (
@@ -94,6 +164,12 @@ describe("Accounting stores on Postgres", () => {
             accidentRateBps: AccidentRateBps.make(167),
             healthCalcMethod: "progressive",
             priorYearRevenueGrosze: NonNegativeGrosze.make(15_000_000),
+            mainPkdCode: null,
+            otherPkdCodes: [],
+            businessName: null,
+            businessAddress: null,
+            bankAccounts: [],
+            vatExemptionBasis: "art113_1",
           },
         });
 
@@ -119,12 +195,221 @@ describe("Accounting stores on Postgres", () => {
             accidentRateBps: AccidentRateBps.make(167),
             healthCalcMethod: "simplified",
             priorYearRevenueGrosze: NonNegativeGrosze.make(5_000_000),
+            mainPkdCode: null,
+            otherPkdCodes: [],
+            businessName: null,
+            businessAddress: null,
+            bankAccounts: [],
+            vatExemptionBasis: "art113_1",
           },
         });
 
         assert.strictEqual(updated.lastName, "Nowak");
         assert.strictEqual(updated.settlementPeriod, "quarterly");
         assert.strictEqual(updated.cashBasisPit, true);
+      }),
+    );
+
+    it.effect("stores the main PKD code and the other PKD codes in order, then clears them", () =>
+      Effect.gen(function* () {
+        const profiles = yield* TaxpayerProfileStore;
+
+        const otherPkdCodes = ["62.02.Z", "63.11.Z", "58.29.Z"].map((code) => PkdCode.make(code));
+
+        const saved = yield* profiles.upsert({
+          ownerId: carol,
+          updatedAt: now,
+          profile: { ...carolProfile, mainPkdCode: PkdCode.make("62.01.Z"), otherPkdCodes },
+        });
+
+        assert.strictEqual(saved.mainPkdCode, "62.01.Z");
+        assert.deepStrictEqual(saved.otherPkdCodes, otherPkdCodes);
+
+        const found = Option.getOrThrow(yield* profiles.findByOwner(carol));
+
+        assert.strictEqual(found.mainPkdCode, "62.01.Z");
+        assert.deepStrictEqual(found.otherPkdCodes, otherPkdCodes);
+
+        const cleared = yield* profiles.upsert({
+          ownerId: carol,
+          updatedAt: now,
+          profile: carolProfile,
+        });
+
+        assert.strictEqual(cleared.mainPkdCode, null);
+        assert.deepStrictEqual(cleared.otherPkdCodes, []);
+
+        const foundCleared = Option.getOrThrow(yield* profiles.findByOwner(carol));
+
+        assert.strictEqual(foundCleared.mainPkdCode, null);
+        assert.deepStrictEqual(foundCleared.otherPkdCodes, []);
+      }),
+    );
+
+    it.effect("reads a profile row written without PKD columns as having no PKD codes", () =>
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        const profiles = yield* TaxpayerProfileStore;
+
+        yield* sql`
+          insert into "taxpayer_profiles" (
+            "ownerId", "nip", "firstName", "lastName", "birthDate", "taxOfficeCode",
+            "settlementPeriod", "defaultRate", "updatedAt"
+          )
+          values (
+            ${dave}, '5261040828', 'Dawid', 'Lis', '1985-01-02', '1435',
+            'monthly', '12', now()
+          )
+        `;
+
+        const found = Option.getOrThrow(yield* profiles.findByOwner(dave));
+
+        assert.strictEqual(found.mainPkdCode, null);
+        assert.deepStrictEqual(found.otherPkdCodes, []);
+        assert.strictEqual(found.businessName, null);
+        assert.strictEqual(found.businessAddress, null);
+        assert.deepStrictEqual(found.bankAccounts, []);
+        assert.strictEqual(found.vatExemptionBasis, "art113_1");
+      }),
+    );
+
+    it.effect("stores the seller's details, then replaces and clears them", () =>
+      Effect.gen(function* () {
+        const profiles = yield* TaxpayerProfileStore;
+
+        const saved = yield* profiles.upsert({
+          ownerId: carol,
+          updatedAt: now,
+          profile: {
+            ...carolProfile,
+            isVatPayer: false,
+            businessName: BusinessName.make("Karolina Wilk Software"),
+            businessAddress: warsawAddress,
+            bankAccounts: [plnAccount, eurAccount],
+            vatExemptionBasis: "art113_9",
+          },
+        });
+
+        const found = Option.getOrThrow(yield* profiles.findByOwner(carol));
+
+        for (const profile of [saved, found]) {
+          assert.strictEqual(profile.businessName, "Karolina Wilk Software");
+          assert.deepStrictEqual(profile.businessAddress, warsawAddress);
+          assert.deepStrictEqual(profile.bankAccounts, [plnAccount, eurAccount]);
+          assert.strictEqual(profile.vatExemptionBasis, "art113_9");
+        }
+
+        const krakowAddress = new PostalAddress({
+          countryCode: CountryCode.make("PL"),
+          street: Street.make("Rynek Główny 1"),
+          postalCode: PostalCode.make("31-042"),
+          city: City.make("Kraków"),
+        });
+
+        const movedPlnAccount = bankAccount("PLN", "27114020040000300201355387");
+
+        yield* profiles.upsert({
+          ownerId: carol,
+          updatedAt: now,
+          profile: {
+            ...carolProfile,
+            businessName: BusinessName.make("Wilk Studio"),
+            businessAddress: krakowAddress,
+            bankAccounts: [usdAccount, movedPlnAccount],
+            vatExemptionBasis: "art113_9",
+          },
+        });
+
+        const replaced = Option.getOrThrow(yield* profiles.findByOwner(carol));
+
+        assert.strictEqual(replaced.businessName, "Wilk Studio");
+        assert.deepStrictEqual(replaced.businessAddress, krakowAddress);
+        assert.deepStrictEqual(replaced.bankAccounts, [usdAccount, movedPlnAccount]);
+
+        const cleared = yield* profiles.upsert({
+          ownerId: carol,
+          updatedAt: now,
+          profile: carolProfile,
+        });
+
+        const foundCleared = Option.getOrThrow(yield* profiles.findByOwner(carol));
+
+        for (const profile of [cleared, foundCleared]) {
+          assert.strictEqual(profile.businessName, null);
+          assert.strictEqual(profile.businessAddress, null);
+          assert.deepStrictEqual(profile.bankAccounts, []);
+          assert.strictEqual(profile.vatExemptionBasis, "art113_1");
+        }
+      }),
+    );
+
+    it.effect("keeps each owner's bank accounts apart, even in the same currency", () =>
+      Effect.gen(function* () {
+        const profiles = yield* TaxpayerProfileStore;
+        const bobAccount = bankAccount("PLN", "27114020040000300201355387");
+
+        yield* profiles.upsert({
+          ownerId: bob,
+          updatedAt: now,
+          profile: { ...carolProfile, bankAccounts: [bobAccount] },
+        });
+        yield* profiles.upsert({
+          ownerId: carol,
+          updatedAt: now,
+          profile: { ...carolProfile, bankAccounts: [plnAccount, eurAccount] },
+        });
+
+        assert.deepStrictEqual(Option.getOrThrow(yield* profiles.findByOwner(bob)).bankAccounts, [
+          bobAccount,
+        ]);
+
+        yield* profiles.upsert({ ownerId: carol, updatedAt: now, profile: carolProfile });
+
+        assert.deepStrictEqual(Option.getOrThrow(yield* profiles.findByOwner(bob)).bankAccounts, [
+          bobAccount,
+        ]);
+        assert.deepStrictEqual(
+          Option.getOrThrow(yield* profiles.findByOwner(carol)).bankAccounts,
+          [],
+        );
+      }),
+    );
+
+    it.effect("refuses a half-filled address and a second account in one currency", () =>
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        const profiles = yield* TaxpayerProfileStore;
+
+        yield* profiles.upsert({
+          ownerId: carol,
+          updatedAt: now,
+          profile: { ...carolProfile, bankAccounts: [plnAccount] },
+        });
+
+        const halfAddress = yield* sql`
+          update "taxpayer_profiles" set "businessCity" = 'Warszawa' where "ownerId" = ${carol}
+        `.pipe(Effect.flip);
+
+        const badPostalCode = yield* sql`
+          update "taxpayer_profiles"
+          set "businessCountryCode" = 'PL', "businessStreet" = 'ul. Prosta 1',
+              "businessPostalCode" = '00950', "businessCity" = 'Warszawa'
+          where "ownerId" = ${carol}
+        `.pipe(Effect.flip);
+
+        const secondPlnAccount = yield* sql`
+          insert into "taxpayer_bank_accounts" ("ownerId", "currency", "position", "accountNumber")
+          values (${carol}, 'PLN', 1, '27114020040000300201355387')
+        `.pipe(Effect.flip);
+
+        assert.strictEqual(halfAddress._tag, "SqlError");
+        assert.strictEqual(badPostalCode._tag, "SqlError");
+        assert.strictEqual(secondPlnAccount._tag, "SqlError");
+
+        const found = Option.getOrThrow(yield* profiles.findByOwner(carol));
+
+        assert.strictEqual(found.businessAddress, null);
+        assert.deepStrictEqual(found.bankAccounts, [plnAccount]);
       }),
     );
 

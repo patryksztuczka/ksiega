@@ -9,61 +9,12 @@ import { TestClock } from "effect/testing";
 import { parseFaInvoiceXml } from "./fa3-parser.ts";
 import { KsefHttpGateway } from "./ksef-http-gateway.ts";
 import { WebCryptoSecretCipher } from "./secret-cipher.ts";
+import { buildMinimalX509Der } from "./testing/x509.ts";
 import {
   bytesToBase64,
   encryptKsefTokenWithCertificate,
   extractSpkiFromX509Der,
 } from "./x509-spki.ts";
-
-const encodeDerLength = (length: number): Uint8Array => {
-  if (length < 0x80) return new Uint8Array([length]);
-
-  if (length < 0x100) return new Uint8Array([0x81, length]);
-
-  return new Uint8Array([0x82, (length >> 8) & 0xff, length & 0xff]);
-};
-
-const wrapDer = (tag: number, content: Uint8Array): Uint8Array => {
-  const length = encodeDerLength(content.byteLength);
-  const out = new Uint8Array(1 + length.byteLength + content.byteLength);
-
-  out[0] = tag;
-  out.set(length, 1);
-  out.set(content, 1 + length.byteLength);
-
-  return out;
-};
-
-const concatBytes = (parts: ReadonlyArray<Uint8Array>): Uint8Array => {
-  const total = parts.reduce((sum, part) => sum + part.byteLength, 0);
-  const out = new Uint8Array(total);
-  let offset = 0;
-
-  for (const part of parts) {
-    out.set(part, offset);
-    offset += part.byteLength;
-  }
-
-  return out;
-};
-
-const buildMinimalX509Der = (spkiDer: Uint8Array): Uint8Array => {
-  const version = wrapDer(0xa0, wrapDer(0x02, new Uint8Array([2])));
-  const serial = wrapDer(0x02, new Uint8Array([1]));
-  const sigAlg = wrapDer(0x30, new Uint8Array([0x06, 0x01, 0x00]));
-  const issuer = wrapDer(0x30, new Uint8Array([]));
-  const validity = wrapDer(0x30, new Uint8Array([]));
-  const subject = wrapDer(0x30, new Uint8Array([]));
-
-  const tbs = wrapDer(
-    0x30,
-    concatBytes([version, serial, sigAlg, issuer, validity, subject, spkiDer]),
-  );
-
-  const signature = wrapDer(0x03, new Uint8Array([0x00]));
-
-  return wrapDer(0x30, concatBytes([tbs, sigAlg, signature]));
-};
 
 const makeTestAesKeyBase64 = (): string => {
   const raw = new Uint8Array(32);
@@ -198,6 +149,46 @@ const decodeMetadataQuery = Schema.decodeUnknownSync(
     Schema.Struct({ dateRange: Schema.Struct({ from: Schema.String, to: Schema.String }) }),
   ),
 );
+
+const reasonWhenKsefAnswers = (
+  status: number,
+  body: Schema.Json,
+  headers: Readonly<Record<string, string>>,
+) =>
+  KsefGateway.use((gateway) =>
+    gateway.fetchSalesInvoices({
+      credentials: {
+        environment: "test",
+        nip: Nip.make("5261040828"),
+        token: Redacted.make("sample-ksef-token"),
+      },
+      dateFrom: IsoDate.make("2026-01-01"),
+      dateTo: IsoDate.make("2026-01-31"),
+    }),
+  ).pipe(
+    Effect.provide(
+      KsefHttpGateway.layer().pipe(
+        Layer.provide(
+          Layer.succeed(
+            HttpClient.HttpClient,
+            HttpClient.make((request) =>
+              Effect.succeed(
+                HttpClientResponse.fromWeb(
+                  request,
+                  new Response(JSON.stringify(body), {
+                    status,
+                    headers: { "content-type": "application/json", ...headers },
+                  }),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+    Effect.flip,
+    Effect.map((failure) => failure.reason),
+  );
 
 describe("KsefHttpGateway", () => {
   it.effect(
@@ -397,9 +388,11 @@ describe("KsefHttpGateway", () => {
 
         const invoices = yield* KsefGateway.use((gateway) =>
           gateway.fetchSalesInvoices({
-            environment: "test",
-            nip: Nip.make("5261040828"),
-            token: Redacted.make("sample-ksef-token"),
+            credentials: {
+              environment: "test",
+              nip: Nip.make("5261040828"),
+              token: Redacted.make("sample-ksef-token"),
+            },
             dateFrom: IsoDate.make("2026-01-01"),
             dateTo: IsoDate.make("2026-12-31"),
           }),
@@ -421,45 +414,90 @@ describe("KsefHttpGateway", () => {
 
   it.effect("puts the exception KSeF returns with an error status into the failure reason", () =>
     Effect.gen(function* () {
-      const mockHttp = Layer.succeed(
-        HttpClient.HttpClient,
-        HttpClient.make((request) =>
-          Effect.succeed(
-            HttpClientResponse.fromWeb(
-              request,
-              new Response(
-                JSON.stringify({
-                  exception: {
-                    exceptionDetailList: [
-                      {
-                        exceptionCode: 21405,
-                        exceptionDescription: "Błąd walidacji danych wejściowych.",
-                        details: ["Pole contextIdentifier jest wymagane."],
-                      },
-                    ],
-                  },
-                }),
-                { status: 400, headers: { "content-type": "application/json" } },
-              ),
-            ),
-          ),
-        ),
+      const reason = yield* reasonWhenKsefAnswers(
+        400,
+        {
+          exception: {
+            exceptionDetailList: [
+              {
+                exceptionCode: 21405,
+                exceptionDescription: "Błąd walidacji danych wejściowych.",
+                details: ["Pole contextIdentifier jest wymagane."],
+              },
+            ],
+          },
+        },
+        {},
       );
-
-      const failure = yield* KsefGateway.use((gateway) =>
-        gateway.fetchSalesInvoices({
-          environment: "test",
-          nip: Nip.make("5261040828"),
-          token: Redacted.make("sample-ksef-token"),
-          dateFrom: IsoDate.make("2026-01-01"),
-          dateTo: IsoDate.make("2026-01-31"),
-        }),
-      ).pipe(Effect.provide(KsefHttpGateway.layer().pipe(Layer.provide(mockHttp))), Effect.flip);
 
       assert.strictEqual(
-        failure.reason,
+        reason,
         "Nie udało się pobrać certyfikatów publicznych KSeF (HTTP 400): 21405 · Błąd walidacji danych wejściowych. · Pole contextIdentifier jest wymagane.",
       );
+    }),
+  );
+
+  it.effect("puts the errors of a problem-details answer into the failure reason", () =>
+    Effect.gen(function* () {
+      const reason = yield* reasonWhenKsefAnswers(
+        400,
+        {
+          title: "Bad Request",
+          status: 400,
+          detail: "Żądanie jest nieprawidłowe.",
+          errors: [
+            {
+              code: 21405,
+              description: "Błąd walidacji danych wejściowych.",
+              details: ["Wskazany kod formularza nie jest wspierany."],
+            },
+          ],
+        },
+        { "content-type": "application/problem+json" },
+      );
+
+      assert.strictEqual(
+        reason,
+        "Nie udało się pobrać certyfikatów publicznych KSeF (HTTP 400): 21405 · Błąd walidacji danych wejściowych. · Wskazany kod formularza nie jest wspierany.",
+      );
+    }),
+  );
+
+  it.effect("tells the user to generate a new token when the token lacks a permission", () =>
+    Effect.gen(function* () {
+      const reason = yield* reasonWhenKsefAnswers(
+        403,
+        {
+          title: "Forbidden",
+          status: 403,
+          detail: "Brak wymaganych uprawnień do wykonania operacji w bieżącym kontekście.",
+          reasonCode: "missing-permissions",
+          security: {
+            requiredAnyOfPermissions: ["InvoiceRead"],
+            presentPermissions: ["CredentialsRead"],
+          },
+        },
+        { "content-type": "application/problem+json" },
+      );
+
+      assert.match(reason, /Wygeneruj w KSeF nowy token/u);
+      assert.match(reason, /InvoiceRead, InvoiceWrite/u);
+    }),
+  );
+
+  it.effect("names the wait KSeF asks for when it limits the requests", () =>
+    Effect.gen(function* () {
+      const reason = yield* reasonWhenKsefAnswers(
+        429,
+        {
+          title: "Too Many Requests",
+          status: 429,
+          detail: "Przekroczono limit 20 żądań na minutę. Spróbuj ponownie po 30 sekundach.",
+        },
+        { "content-type": "application/problem+json", "retry-after": "30" },
+      );
+
+      assert.match(reason, /\(HTTP 429\).*Spróbuj ponownie za 30 s\./u);
     }),
   );
 });

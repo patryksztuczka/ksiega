@@ -1,3 +1,16 @@
+export { BuyerService, type BuyerServiceApi } from "./buyer.service.ts";
+
+export { BuyerStore, type BuyerStoreApi, type UpsertBuyer } from "./buyer.store.ts";
+
+export { InvoiceService, type InvoiceServiceApi } from "./invoice.service.ts";
+
+export {
+  InvoiceStore,
+  type BuyerInvoiceStats,
+  type InvoiceStoreApi,
+  type UpsertInvoiceDraft,
+} from "./invoice.store.ts";
+
 export { buildJpkEwpExport } from "./jpk-ewp.ts";
 
 export {
@@ -9,9 +22,15 @@ export {
 
 export {
   KsefGateway,
+  KsefSubmissionStatus,
+  KsefSubmitOutcome,
+  type CheckSubmissionRequest,
   type FetchSalesInvoicesRequest,
+  type KsefCredentials,
   type KsefGatewayApi,
   type KsefRemoteInvoice,
+  type LocateInvoiceRequest,
+  type SubmitInvoiceRequest,
 } from "./ksef-gateway.ts";
 
 export { KsefImportService, type KsefImportServiceApi } from "./ksef-import.service.ts";
@@ -20,6 +39,7 @@ export { NbpRateProvider, type NbpRateProviderApi } from "./nbp-rate-provider.ts
 
 export {
   RevenueEntryStore,
+  type BookInvoiceRevenue,
   type InsertRevenueEntry,
   type RevenueEntryStoreApi,
 } from "./revenue-entry.store.ts";

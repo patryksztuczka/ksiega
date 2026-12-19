@@ -37,7 +37,7 @@ export default defineConfig({
   },
   test: {
     environment: "jsdom",
-    setupFiles: ["./src/test/setup.ts"],
+    setupFiles: ["./src/test/animation-event.ts", "./src/test/setup.ts"],
     retry: 0,
     allowOnly: !process.env["CI"],
     passWithNoTests: false,

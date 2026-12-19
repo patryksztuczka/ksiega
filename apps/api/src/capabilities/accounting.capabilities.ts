@@ -1,29 +1,43 @@
 import { implement } from "@ksiega/capability";
 import {
+  BuyerService,
+  InvoiceService,
   KsefImportService,
   RevenueLedgerService,
   TaxpayerProfileService,
   TaxSummaryService,
 } from "@ksiega/core/accounting";
 import {
+  CheckInvoice,
   CreateRevenueEntry,
   ExportJpkEwp,
   FetchKsefInvoices,
+  GetInvoice,
+  GetInvoiceXml,
   GetKsefConnection,
   GetTaxpayerProfile,
   GetTaxYearSummary,
   ImportKsefInvoices,
+  ListBuyers,
+  ListInvoices,
   ListRevenueEntries,
   ListZusPayments,
   ListZusPeriods,
   LookupNbpRate,
   RecordZusPayment,
+  RemoveBuyer,
+  RemoveInvoiceDraft,
   RemoveKsefConnection,
   RemoveRevenueEntry,
   RemoveZusPayment,
   ReplaceZusPeriods,
+  ReviewInvoice,
+  SaveBuyer,
+  SaveInvoiceDraft,
   SaveKsefConnection,
   SaveTaxpayerProfile,
+  SendInvoice,
+  SuggestInvoiceNumber,
   UpdateRevenueEntry,
 } from "@ksiega/domain/accounting/accounting.contracts";
 import { CurrentUser } from "@ksiega/domain/identity/current-user";
@@ -179,6 +193,102 @@ export const AccountingCapabilities = [
       const ksef = yield* KsefImportService;
 
       return yield* ksef.importInvoices(user.id, input);
+    }),
+  ),
+  implement(ListBuyers, () =>
+    Effect.gen(function* () {
+      const user = yield* CurrentUser;
+      const buyers = yield* BuyerService;
+
+      return { buyers: yield* buyers.list(user.id) };
+    }),
+  ),
+  implement(SaveBuyer, (input) =>
+    Effect.gen(function* () {
+      const user = yield* CurrentUser;
+      const buyers = yield* BuyerService;
+
+      return yield* buyers.save(user.id, input);
+    }),
+  ),
+  implement(RemoveBuyer, ({ id }) =>
+    Effect.gen(function* () {
+      const user = yield* CurrentUser;
+      const buyers = yield* BuyerService;
+
+      return yield* buyers.remove(user.id, id);
+    }),
+  ),
+  implement(ListInvoices, ({ year }) =>
+    Effect.gen(function* () {
+      const user = yield* CurrentUser;
+      const invoices = yield* InvoiceService;
+
+      return { invoices: yield* invoices.list(user.id, year) };
+    }),
+  ),
+  implement(GetInvoice, ({ id }) =>
+    Effect.gen(function* () {
+      const user = yield* CurrentUser;
+      const invoices = yield* InvoiceService;
+
+      return { invoice: yield* invoices.get(user.id, id) };
+    }),
+  ),
+  implement(SuggestInvoiceNumber, ({ issueDate }) =>
+    Effect.gen(function* () {
+      const user = yield* CurrentUser;
+      const invoices = yield* InvoiceService;
+
+      return { number: yield* invoices.suggestNumber(user.id, issueDate) };
+    }),
+  ),
+  implement(SaveInvoiceDraft, ({ id, content }) =>
+    Effect.gen(function* () {
+      const user = yield* CurrentUser;
+      const invoices = yield* InvoiceService;
+
+      return { invoice: yield* invoices.saveDraft(user.id, id, content) };
+    }),
+  ),
+  implement(RemoveInvoiceDraft, ({ id }) =>
+    Effect.gen(function* () {
+      const user = yield* CurrentUser;
+      const invoices = yield* InvoiceService;
+
+      return yield* invoices.removeDraft(user.id, id);
+    }),
+  ),
+  implement(ReviewInvoice, ({ id }) =>
+    Effect.gen(function* () {
+      const user = yield* CurrentUser;
+      const invoices = yield* InvoiceService;
+
+      return { review: yield* invoices.review(user.id, id) };
+    }),
+  ),
+  implement(SendInvoice, ({ id, revision }) =>
+    Effect.gen(function* () {
+      const user = yield* CurrentUser;
+      const invoices = yield* InvoiceService;
+
+      return { invoice: yield* invoices.send(user.id, id, revision) };
+    }),
+  ),
+  implement(CheckInvoice, ({ id }) =>
+    Effect.gen(function* () {
+      const user = yield* CurrentUser;
+      const invoices = yield* InvoiceService;
+
+      return { invoice: yield* invoices.check(user.id, id) };
+    }),
+  ),
+  implement(GetInvoiceXml, ({ id }) =>
+    Effect.gen(function* () {
+      const user = yield* CurrentUser;
+      const invoices = yield* InvoiceService;
+
+      return yield* invoices.getXml(user.id, id);
     }),
   ),
 ] as const;

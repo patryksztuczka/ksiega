@@ -10,20 +10,38 @@ import {
   CardHeader,
   CardTitle,
 } from "@ksiega/ui/components/card";
-import { Input } from "@ksiega/ui/components/input";
-import { Label } from "@ksiega/ui/components/label";
+import { DatePicker } from "@ksiega/ui/components/date-picker";
+import { Field } from "@ksiega/ui/components/field";
+import { Select } from "@ksiega/ui/components/select";
 import { Exit } from "effect";
+import { CalendarRangeIcon, DownloadIcon, FileCheckIcon, FileCode2Icon } from "lucide-react";
 import { useState } from "react";
 import type { FormEvent } from "react";
 
+import { Notice } from "../../../shared/feedback/notice.tsx";
+import { useSelectedTaxYear } from "../api/selected-tax-year.ts";
 import { accountingFailureMessage, formatPlnGrosze } from "./accounting-format.ts";
-import { useSelectedTaxYear } from "./accounting-shell.tsx";
+import { AccountingPage } from "./accounting-page.tsx";
+import { LabelledFigure } from "./labelled-figure.tsx";
+import { IconBubble } from "./stat-card.tsx";
 
-const PURPOSES: ReadonlyArray<{ readonly value: JpkPurpose; readonly label: string }> = [
-  { value: "1", label: "1 — Złożenie JPK_EWP po raz pierwszy" },
-  { value: "2", label: "2 — Korekta JPK_EWP" },
-  { value: "0", label: "0 — Złożenie na żądanie urzędu skarbowego" },
+const PURPOSES: ReadonlyArray<{
+  readonly value: JpkPurpose;
+  readonly label: string;
+  readonly hint: string;
+}> = [
+  { value: "1", label: "Pierwsze złożenie", hint: "CelZlozenia 1" },
+  { value: "2", label: "Korekta", hint: "CelZlozenia 2" },
+  { value: "0", label: "Na żądanie urzędu skarbowego", hint: "CelZlozenia 0" },
 ];
+
+const RANGES = [
+  { label: "Cały rok", from: "01-01", to: "12-31" },
+  { label: "Q1", from: "01-01", to: "03-31" },
+  { label: "Q2", from: "04-01", to: "06-30" },
+  { label: "Q3", from: "07-01", to: "09-30" },
+  { label: "Q4", from: "10-01", to: "12-31" },
+] as const;
 
 export const JpkExportPage = () => {
   const { year } = useSelectedTaxYear();
@@ -63,171 +81,141 @@ export const JpkExportPage = () => {
   const failure = accountingFailureMessage(exportState);
 
   return (
-    <div className="grid gap-6">
+    <AccountingPage
+      title="Eksport JPK_EWP(4)"
+      description={
+        <>
+          Generuje plik XML zgodny z oficjalną schemą MF{" "}
+          <code className="font-mono text-[13px]">Schemat_JPK_EWP(4)_v1-0.xsd</code> do podpisu i
+          wysyłki w Klient JPK WEB.
+        </>
+      }
+    >
       <Card>
-        <CardHeader>
-          <CardTitle>Eksport JPK_EWP(4)</CardTitle>
-          <CardDescription>
-            Generuje plik XML zgodny z oficjalną schemą MF{" "}
-            <code className="font-mono text-xs">Schemat_JPK_EWP(4)_v1-0.xsd</code> do podpisu i
-            wysyłki w Klient JPK WEB.
-          </CardDescription>
+        <CardHeader className="flex items-start gap-3">
+          <IconBubble icon={CalendarRangeIcon} />
+          <div className="grid gap-1.5">
+            <CardTitle>Zakres i cel złożenia</CardTitle>
+            <CardDescription>
+              Wybierz gotowy okres albo podaj własne daty. Plik obejmie wpisy z ewidencji z datą
+              uzyskania przychodu w tym zakresie.
+            </CardDescription>
+          </div>
         </CardHeader>
-        <CardContent className="grid gap-4">
+        <CardContent className="grid gap-5">
           <div className="flex flex-wrap gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                setDateFrom(`${String(year)}-01-01`);
-                setDateTo(`${String(year)}-12-31`);
-              }}
-            >
-              Cały rok {year}
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                setDateFrom(`${String(year)}-01-01`);
-                setDateTo(`${String(year)}-03-31`);
-              }}
-            >
-              Q1 {year}
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                setDateFrom(`${String(year)}-04-01`);
-                setDateTo(`${String(year)}-06-30`);
-              }}
-            >
-              Q2 {year}
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                setDateFrom(`${String(year)}-07-01`);
-                setDateTo(`${String(year)}-09-30`);
-              }}
-            >
-              Q3 {year}
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                setDateFrom(`${String(year)}-10-01`);
-                setDateTo(`${String(year)}-12-31`);
-              }}
-            >
-              Q4 {year}
-            </Button>
+            {RANGES.map((range) => {
+              const from = `${String(year)}-${range.from}`;
+              const to = `${String(year)}-${range.to}`;
+
+              return (
+                <Button
+                  key={range.label}
+                  type="button"
+                  size="sm"
+                  variant={dateFrom === from && dateTo === to ? "default" : "secondary"}
+                  aria-pressed={dateFrom === from && dateTo === to}
+                  onClick={() => {
+                    setDateFrom(from);
+                    setDateTo(to);
+                  }}
+                >
+                  {range.label} {year}
+                </Button>
+              );
+            })}
           </div>
 
-          <form onSubmit={handleGenerate} className="grid gap-3 sm:grid-cols-4 sm:items-end">
-            <div className="grid gap-1.5">
-              <Label htmlFor="jpk-from">DataOd</Label>
-              <Input
-                id="jpk-from"
-                type="date"
-                value={dateFrom}
-                onChange={(event) => setDateFrom(event.target.value)}
-                required
-              />
-            </div>
-            <div className="grid gap-1.5">
-              <Label htmlFor="jpk-to">DataDo</Label>
-              <Input
-                id="jpk-to"
-                type="date"
-                value={dateTo}
-                onChange={(event) => setDateTo(event.target.value)}
-                required
-              />
-            </div>
-            <div className="grid gap-1.5">
-              <Label htmlFor="jpk-purpose">CelZlozenia</Label>
-              <select
+          <form
+            onSubmit={handleGenerate}
+            className="grid gap-4 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_1.6fr_auto] lg:items-end"
+          >
+            <Field label="Od (DataOd)" htmlFor="jpk-from">
+              <DatePicker id="jpk-from" value={dateFrom} onValueChange={setDateFrom} required />
+            </Field>
+            <Field label="Do (DataDo)" htmlFor="jpk-to">
+              <DatePicker id="jpk-to" value={dateTo} onValueChange={setDateTo} required />
+            </Field>
+            <Field label="Cel złożenia" htmlFor="jpk-purpose">
+              <Select
                 id="jpk-purpose"
                 value={purpose}
-                onChange={(event) => {
-                  const found = PURPOSES.find((item) => item.value === event.target.value);
-
-                  if (found !== undefined) setPurpose(found.value);
-                }}
-                className="h-9 rounded-md border bg-background px-2.5 text-sm"
-              >
-                {PURPOSES.map((item) => (
-                  <option key={item.value} value={item.value}>
-                    {item.label}
-                  </option>
-                ))}
-              </select>
-            </div>
+                onValueChange={setPurpose}
+                options={PURPOSES}
+              />
+            </Field>
             <Button type="submit" disabled={exportState.waiting}>
+              <FileCode2Icon aria-hidden="true" />
               {exportState.waiting ? "Generowanie…" : "Wygeneruj JPK_EWP(4)"}
             </Button>
           </form>
 
-          {failure === undefined ? undefined : (
-            <p role="alert" className="text-sm text-destructive">
-              {failure}
-            </p>
-          )}
+          {failure === undefined ? undefined : <Notice tone="error">{failure}</Notice>}
         </CardContent>
       </Card>
 
       {exported === undefined ? undefined : (
         <Card>
-          <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3">
-            <div>
-              <CardTitle className="font-mono text-base">{exported.fileName}</CardTitle>
-              <CardDescription>
-                EWPCtrl: LiczbaWierszy = <strong>{exported.entryCount}</strong> · SumaPrzychodow ={" "}
-                <strong className="font-mono">
-                  {formatPlnGrosze(exported.totalRevenueGrosze)}
-                </strong>
-              </CardDescription>
+          <CardHeader className="flex flex-wrap items-center justify-between gap-4">
+            <div className="flex min-w-0 items-center gap-3">
+              <IconBubble icon={FileCheckIcon} className="bg-success-soft text-success" />
+              <div className="grid min-w-0 gap-1">
+                <CardTitle className="font-mono text-[15px] break-all">
+                  {exported.fileName}
+                </CardTitle>
+                <CardDescription>Plik gotowy do pobrania.</CardDescription>
+              </div>
             </div>
             <Button type="button" onClick={handleDownload}>
+              <DownloadIcon aria-hidden="true" />
               Pobierz plik XML
             </Button>
           </CardHeader>
-          <CardContent className="grid gap-4">
+          <CardContent className="grid gap-6">
+            <div className="grid gap-5 sm:grid-cols-2">
+              <LabelledFigure label="LiczbaWierszy (EWPCtrl)" value={exported.entryCount} />
+              <LabelledFigure
+                label="SumaPrzychodow (EWPCtrl)"
+                value={formatPlnGrosze(exported.totalRevenueGrosze)}
+              />
+            </div>
+
             {exported.warnings.length > 0 ? (
-              <div className="grid gap-1 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-sm">
+              <Notice tone="warning">
                 <div className="font-semibold">Uwagi do weryfikacji przed wysyłką:</div>
-                <ul className="list-disc pl-5">
+                <ul className="mt-1 list-disc pl-5">
                   {exported.warnings.map((warning) => (
                     <li key={warning}>{warning}</li>
                   ))}
                 </ul>
-              </div>
+              </Notice>
             ) : undefined}
 
-            <div className="rounded-lg border bg-muted/40 p-3 text-xs text-muted-foreground">
-              Lokalna walidacja przeciwko oficjalnej schemie XSD:{" "}
-              <code className="font-mono text-foreground">
-                pnpm jpk:validate ~/Downloads/{exported.fileName}
-              </code>
-              . Następnie wgraj plik do <strong>Klient JPK WEB</strong>, podpisz i zachowaj XML wraz
-              z UPO przez 5 lat.
+            <div className="grid gap-3">
+              <h3 className="text-sm font-semibold">Co dalej</h3>
+              <ol className="grid list-decimal gap-2 pl-5 text-sm leading-relaxed marker:font-semibold marker:text-muted-foreground">
+                <li>
+                  Zwaliduj plik lokalnie względem oficjalnej schemy XSD:{" "}
+                  <code className="rounded-md bg-secondary px-1.5 py-0.5 font-mono text-xs break-all">
+                    pnpm jpk:validate ~/Downloads/{exported.fileName}
+                  </code>
+                </li>
+                <li>
+                  Wgraj plik do <strong>Klient JPK WEB</strong> i podpisz.
+                </li>
+                <li>Zachowaj XML razem z UPO przez 5 lat.</li>
+              </ol>
             </div>
 
-            <pre className="max-h-96 overflow-auto rounded-lg border bg-muted/30 p-3 font-mono text-xs">
-              {exported.xml}
-            </pre>
+            <details className="min-w-0 rounded-2xl border px-4 py-3 [&[open]>summary]:mb-3">
+              <summary className="cursor-pointer text-sm font-medium">Podgląd XML</summary>
+              <pre className="max-h-96 overflow-auto rounded-xl bg-secondary p-3 font-mono text-xs">
+                {exported.xml}
+              </pre>
+            </details>
           </CardContent>
         </Card>
       )}
-    </div>
+    </AccountingPage>
   );
 };

@@ -8,13 +8,17 @@ import { EntryNotes } from "@ksiega/domain/accounting/revenue-entry";
 import { CalendarMonth } from "@ksiega/domain/accounting/zus-payment";
 import type { NewZusPayment, TaxYear } from "@ksiega/domain/accounting/zus-payment";
 import { Button } from "@ksiega/ui/components/button";
+import { DatePicker } from "@ksiega/ui/components/date-picker";
+import { Field } from "@ksiega/ui/components/field";
 import { Input } from "@ksiega/ui/components/input";
-import { Label } from "@ksiega/ui/components/label";
+import { Select } from "@ksiega/ui/components/select";
+import { SheetBody, SheetClose, SheetFooter } from "@ksiega/ui/components/sheet";
 import { Option } from "effect";
 import { useState } from "react";
 import type { FormEvent } from "react";
 
-import { monthNamePl, todayIsoDate } from "../components/accounting-format.ts";
+import { Notice } from "../../../shared/feedback/notice.tsx";
+import { MONTH_OPTIONS, todayIsoDate } from "../components/accounting-format.ts";
 
 export interface ZusPrefill {
   readonly month: number;
@@ -26,12 +30,20 @@ export interface ZusPrefill {
 interface RecordZusPaymentFormProps {
   readonly year: TaxYear;
   readonly prefill: ZusPrefill | undefined;
+  readonly failure?: string | undefined;
   readonly onRecord: (input: NewZusPayment) => Promise<boolean>;
+  readonly onDone?: () => void;
 }
 
 const groszeToInput = (grosze: number): string => formatGroszeDecimal(grosze).replace(".", ",");
 
-export const RecordZusPaymentForm = ({ year, prefill, onRecord }: RecordZusPaymentFormProps) => {
+export const RecordZusPaymentForm = ({
+  year,
+  prefill,
+  failure,
+  onRecord,
+  onDone,
+}: RecordZusPaymentFormProps) => {
   const [paymentDate, setPaymentDate] = useState<string>(todayIsoDate());
   const [contributionMonth, setContributionMonth] = useState<number>(prefill?.month ?? 1);
 
@@ -96,84 +108,81 @@ export const RecordZusPaymentForm = ({ year, prefill, onRecord }: RecordZusPayme
 
     if (ok) {
       setNotes("");
+      onDone?.();
     }
   };
 
   return (
-    <form onSubmit={handleSubmit} className="grid gap-3 rounded-lg border bg-card p-4">
-      <div className="grid gap-3 sm:grid-cols-5">
-        <div className="grid gap-1.5">
-          <Label htmlFor="zus-pay-date">Data zapłaty (przelewu)</Label>
-          <Input
-            id="zus-pay-date"
-            type="date"
-            value={paymentDate}
-            onChange={(event) => setPaymentDate(event.target.value)}
-            required
-          />
+    <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
+      <SheetBody className="grid content-start gap-4">
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Data zapłaty (przelewu)" htmlFor="zus-pay-date">
+            <DatePicker
+              id="zus-pay-date"
+              value={paymentDate}
+              onValueChange={setPaymentDate}
+              required
+            />
+          </Field>
+          <Field label={`Za miesiąc (${String(year)})`} htmlFor="zus-month">
+            <Select
+              id="zus-month"
+              value={String(contributionMonth)}
+              onValueChange={(value) => setContributionMonth(Number(value))}
+              options={MONTH_OPTIONS}
+            />
+          </Field>
         </div>
-        <div className="grid gap-1.5">
-          <Label htmlFor="zus-month">Za miesiąc ({year})</Label>
-          <select
-            id="zus-month"
-            value={contributionMonth}
-            onChange={(event) => setContributionMonth(Number(event.target.value))}
-            className="h-9 rounded-md border bg-background px-2.5 text-sm"
-          >
-            {Array.from({ length: 12 }, (_, index) => index + 1).map((month) => (
-              <option key={month} value={month}>
-                {monthNamePl(month)}
-              </option>
-            ))}
-          </select>
+        <div className="grid gap-4 sm:grid-cols-3">
+          <Field label="Społeczne (odliczane)" htmlFor="zus-social">
+            <Input
+              id="zus-social"
+              className="figure"
+              inputMode="decimal"
+              placeholder="0,00"
+              value={social}
+              onChange={(event) => setSocial(event.target.value)}
+            />
+          </Field>
+          <Field label="Zdrowotna (50% odl.)" htmlFor="zus-health">
+            <Input
+              id="zus-health"
+              className="figure"
+              inputMode="decimal"
+              placeholder="0,00"
+              value={health}
+              onChange={(event) => setHealth(event.target.value)}
+            />
+          </Field>
+          <Field label="Fundusz Pracy (nieodl.)" htmlFor="zus-fp">
+            <Input
+              id="zus-fp"
+              className="figure"
+              inputMode="decimal"
+              placeholder="0,00"
+              value={laborFund}
+              onChange={(event) => setLaborFund(event.target.value)}
+            />
+          </Field>
         </div>
-        <div className="grid gap-1.5">
-          <Label htmlFor="zus-social">Społeczne (odliczane)</Label>
-          <Input
-            id="zus-social"
-            className="font-mono"
-            placeholder="0,00"
-            value={social}
-            onChange={(event) => setSocial(event.target.value)}
-          />
-        </div>
-        <div className="grid gap-1.5">
-          <Label htmlFor="zus-health">Zdrowotna (50% odl.)</Label>
-          <Input
-            id="zus-health"
-            className="font-mono"
-            placeholder="0,00"
-            value={health}
-            onChange={(event) => setHealth(event.target.value)}
-          />
-        </div>
-        <div className="grid gap-1.5">
-          <Label htmlFor="zus-fp">Fundusz Pracy (nieodl.)</Label>
-          <Input
-            id="zus-fp"
-            className="font-mono"
-            placeholder="0,00"
-            value={laborFund}
-            onChange={(event) => setLaborFund(event.target.value)}
-          />
-        </div>
-      </div>
-
-      <div className="grid gap-3 sm:grid-cols-4 sm:items-end">
-        <div className="grid gap-1.5 sm:col-span-3">
-          <Label htmlFor="zus-notes">Uwagi (opcjonalnie, np. dopłata roczna zdrowotnej)</Label>
+        <Field label="Uwagi (opcjonalnie, np. dopłata roczna zdrowotnej)" htmlFor="zus-notes">
           <Input id="zus-notes" value={notes} onChange={(event) => setNotes(event.target.value)} />
-        </div>
+        </Field>
+
+        {error === undefined ? undefined : <Notice tone="error">{error}</Notice>}
+        {failure === undefined ? undefined : <Notice tone="error">{failure}</Notice>}
+      </SheetBody>
+
+      <SheetFooter>
+        <SheetClose asChild>
+          <Button type="button" variant="secondary">
+            Anuluj
+          </Button>
+        </SheetClose>
         <Button type="submit" disabled={saving}>
           {saving ? "Zapisywanie…" : "Zaksięguj przelew ZUS"}
         </Button>
-      </div>
-
-      {error === undefined ? undefined : (
-        <p role="alert" className="text-sm text-destructive">
-          {error}
-        </p>
-      )}
+      </SheetFooter>
     </form>
   );
 };

@@ -27,7 +27,7 @@ const SIGNED_OUT_RPC = new Map([
 ]);
 
 const PAGES = [
-  { path: "/", element: 'input[type="email"]', landsOn: "/sign-in?redirectTo=%2Fewidencja" },
+  { path: "/", element: 'input[type="email"]', landsOn: "/sign-in?redirectTo=%2Fpulpit" },
   {
     path: "/ewidencja",
     element: 'input[type="email"]',

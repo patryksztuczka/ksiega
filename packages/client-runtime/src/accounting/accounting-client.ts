@@ -1,4 +1,10 @@
 import type {
+  BuyerNotFoundError,
+  InvoiceIncompleteError,
+  InvoiceNotEditableError,
+  InvoiceNotFoundError,
+  InvoiceNumberTakenError,
+  InvoiceRevisionMismatchError,
   JpkDateRangeInvalidError,
   JpkExportEmptyError,
   KsefApiError,
@@ -10,6 +16,15 @@ import type {
   ZusPaymentNotFoundError,
   ZusPeriodsOverlapError,
 } from "@ksiega/domain/accounting/accounting.errors";
+import type { Buyer, BuyerId, BuyerListing, SaveBuyerInput } from "@ksiega/domain/accounting/buyer";
+import type {
+  Invoice,
+  InvoiceDraft,
+  InvoiceDraftContent,
+  InvoiceId,
+  InvoiceReview,
+  InvoiceXml,
+} from "@ksiega/domain/accounting/invoice";
 import type { JpkEwpExport, JpkEwpExportRequest } from "@ksiega/domain/accounting/jpk-ewp";
 import type {
   FetchKsefInvoicesInput,
@@ -22,6 +37,7 @@ import type {
 } from "@ksiega/domain/accounting/ksef";
 import type { CurrencyCode, IsoDate } from "@ksiega/domain/accounting/money";
 import type {
+  DocumentNumber,
   NbpRateQuote,
   NewRevenueEntry,
   RevenueEntry,
@@ -114,6 +130,59 @@ export interface AccountingClientApi {
   readonly importKsefInvoices: (
     input: ImportKsefInvoicesInput,
   ) => Effect.Effect<KsefImportResult, AccountingClientError>;
+  readonly listBuyers: Effect.Effect<ReadonlyArray<BuyerListing>, AccountingClientError>;
+  readonly saveBuyer: (
+    input: SaveBuyerInput,
+  ) => Effect.Effect<Buyer, BuyerNotFoundError | AccountingClientError>;
+  readonly removeBuyer: (
+    id: BuyerId,
+  ) => Effect.Effect<void, BuyerNotFoundError | AccountingClientError>;
+  readonly listInvoices: (
+    year: TaxYear,
+  ) => Effect.Effect<ReadonlyArray<Invoice>, AccountingClientError>;
+  readonly getInvoice: (
+    id: InvoiceId,
+  ) => Effect.Effect<Invoice, InvoiceNotFoundError | AccountingClientError>;
+  readonly suggestInvoiceNumber: (
+    issueDate: IsoDate,
+  ) => Effect.Effect<DocumentNumber, AccountingClientError>;
+  readonly saveInvoiceDraft: (
+    id: InvoiceId,
+    content: InvoiceDraftContent,
+  ) => Effect.Effect<InvoiceDraft, InvoiceNotEditableError | AccountingClientError>;
+  readonly removeInvoiceDraft: (
+    id: InvoiceId,
+  ) => Effect.Effect<void, InvoiceNotFoundError | InvoiceNotEditableError | AccountingClientError>;
+  readonly reviewInvoice: (
+    id: InvoiceId,
+  ) => Effect.Effect<
+    InvoiceReview,
+    | InvoiceNotFoundError
+    | InvoiceNotEditableError
+    | TaxpayerProfileRequiredError
+    | NbpRateUnavailableError
+    | AccountingClientError
+  >;
+  readonly sendInvoice: (
+    id: InvoiceId,
+    revision: number,
+  ) => Effect.Effect<
+    Invoice,
+    | InvoiceNotFoundError
+    | InvoiceIncompleteError
+    | InvoiceRevisionMismatchError
+    | InvoiceNumberTakenError
+    | TaxpayerProfileRequiredError
+    | KsefNotConfiguredError
+    | NbpRateUnavailableError
+    | AccountingClientError
+  >;
+  readonly checkInvoice: (
+    id: InvoiceId,
+  ) => Effect.Effect<Invoice, InvoiceNotFoundError | AccountingClientError>;
+  readonly getInvoiceXml: (
+    id: InvoiceId,
+  ) => Effect.Effect<InvoiceXml, InvoiceNotFoundError | AccountingClientError>;
 }
 
 export class AccountingClient extends Context.Service<AccountingClient, AccountingClientApi>()(
@@ -147,5 +216,17 @@ export const reportingSessionExpiry = (client: AccountingClientApi) =>
       removeKsefConnection: report(client.removeKsefConnection),
       fetchKsefInvoices: (input) => report(client.fetchKsefInvoices(input)),
       importKsefInvoices: (input) => report(client.importKsefInvoices(input)),
+      listBuyers: report(client.listBuyers),
+      saveBuyer: (input) => report(client.saveBuyer(input)),
+      removeBuyer: (id) => report(client.removeBuyer(id)),
+      listInvoices: (year) => report(client.listInvoices(year)),
+      getInvoice: (id) => report(client.getInvoice(id)),
+      suggestInvoiceNumber: (issueDate) => report(client.suggestInvoiceNumber(issueDate)),
+      saveInvoiceDraft: (id, content) => report(client.saveInvoiceDraft(id, content)),
+      removeInvoiceDraft: (id) => report(client.removeInvoiceDraft(id)),
+      reviewInvoice: (id) => report(client.reviewInvoice(id)),
+      sendInvoice: (id, revision) => report(client.sendInvoice(id, revision)),
+      checkInvoice: (id) => report(client.checkInvoice(id)),
+      getInvoiceXml: (id) => report(client.getInvoiceXml(id)),
     });
   });

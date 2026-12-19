@@ -1,6 +1,6 @@
 # Connecting an AI assistant
 
-You can let an AI assistant that supports MCP, such as Claude or Cursor, work with your ksiega data for you (currently the starter todos list, and later your accounting records).
+You can let an AI assistant that supports MCP, such as Claude or Cursor, work with your taxOS data for you (currently the starter todos list, and later your accounting records).
 
 ## Connect
 

@@ -1,16 +1,21 @@
-import { KsefGateway } from "@ksiega/core/accounting";
-import type { KsefRemoteInvoice } from "@ksiega/core/accounting";
+import { KsefGateway, KsefSubmitOutcome } from "@ksiega/core/accounting";
+import type {
+  CheckSubmissionRequest,
+  KsefCredentials,
+  KsefRemoteInvoice,
+  LocateInvoiceRequest,
+  SubmitInvoiceRequest,
+} from "@ksiega/core/accounting";
 import { KsefApiError, KsefAuthenticationError } from "@ksiega/domain/accounting/accounting.errors";
 import type { KsefEnvironment } from "@ksiega/domain/accounting/ksef";
 import { CurrencyCode, Grosze, IsoDate } from "@ksiega/domain/accounting/money";
+import { CountryCode } from "@ksiega/domain/accounting/postal-address";
 import {
   CounterpartyTaxId,
-  CountryCode,
   DocumentNumber,
   KsefNumber,
 } from "@ksiega/domain/accounting/revenue-entry";
 import {
-  Cause,
   DateTime,
   Duration,
   Effect,
@@ -23,10 +28,19 @@ import {
   Schema,
 } from "effect";
 import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
-import type { HttpClientError } from "effect/http";
 
 import { parseFaInvoiceXml } from "./fa3-parser.ts";
+import { encryptInvoice, invoiceHashOf } from "./invoice-encryption.ts";
+import type { EncryptedInvoice } from "./invoice-encryption.ts";
 import { KsefAuthPendingError } from "./ksef-gateway.errors.ts";
+import type { KsefEncryptionError } from "./ksef-gateway.errors.ts";
+import { describeHttpFailure, httpRefusalOf, httpStatusOf, sentence } from "./ksef-http-failure.ts";
+import type { KsefHttpFailure, KsefHttpRefusal } from "./ksef-http-failure.ts";
+import {
+  ksefNumberOf,
+  SessionInvoiceStatusResponse,
+  submissionStatusOf,
+} from "./submission-status.ts";
 import { encryptKsefTokenWithCertificate } from "./x509-spki.ts";
 
 const KSEF_BASE_URLS: Readonly<Record<KsefEnvironment, string>> = {
@@ -43,12 +57,29 @@ const PAGE_SIZE = 250;
 
 const QUERY_WINDOW_DAYS = 90;
 
+const SEND_INVOICE_TIMEOUT = Duration.seconds(30);
+
+const LOOKUP_PAGE_SIZE = 250;
+
+const SESSION_INVOICES_PAGE_SIZE = 1000;
+
+const MAX_SESSION_INVOICE_PAGES = 10;
+
+const SESSION_NOT_FOUND_CODE = 21173;
+
+const FA3_FORM_CODE = { systemCode: "FA (3)", schemaVersion: "1-0E", value: "FA" };
+
+const PublicKeyId = Schema.String.pipe(Schema.brand("PublicKeyId"));
+
 const PublicKeyCertificate = Schema.Struct({
   certificate: Schema.String,
+  publicKeyId: Schema.optional(Schema.NullOr(PublicKeyId)),
   validFrom: Schema.String,
   validTo: Schema.String,
   usage: Schema.Array(Schema.String),
 });
+
+type PublicKeyCertificate = typeof PublicKeyCertificate.Type;
 
 const PublicKeyCertificatesResponse = Schema.Array(PublicKeyCertificate);
 
@@ -103,55 +134,41 @@ const InvoiceMetadataPageResponse = Schema.Struct({
   invoices: Schema.Array(InvoiceMetadataItem),
 });
 
-const KsefExceptionResponse = Schema.Struct({
-  exception: Schema.optional(
-    Schema.NullOr(
-      Schema.Struct({
-        exceptionDetailList: Schema.optional(
-          Schema.NullOr(
-            Schema.Array(
-              Schema.Struct({
-                exceptionCode: Schema.optional(Schema.Int),
-                exceptionDescription: Schema.optional(Schema.NullOr(Schema.String)),
-                details: Schema.optional(Schema.NullOr(Schema.Array(Schema.String))),
-              }),
-            ),
-          ),
-        ),
-      }),
-    ),
+const OpenOnlineSessionResponse = Schema.Struct({ referenceNumber: Schema.NonEmptyString });
+
+const SendInvoiceResponse = Schema.Struct({ referenceNumber: Schema.NonEmptyString });
+
+const InvoiceLookupPageResponse = Schema.Struct({
+  invoices: Schema.Array(Schema.Struct({ ksefNumber: Schema.String, invoiceHash: Schema.String })),
+});
+
+const SessionInvoicesPageResponse = Schema.Struct({
+  continuationToken: Schema.optional(Schema.NullOr(Schema.String)),
+  invoices: Schema.Array(
+    Schema.Struct({
+      invoiceHash: Schema.String,
+      ksefNumber: Schema.optional(Schema.NullOr(Schema.String)),
+    }),
   ),
 });
 
-type KsefHttpFailure = HttpClientError.HttpClientError | Schema.SchemaError | Cause.TimeoutError;
+type SessionInvoicesPageResponse = typeof SessionInvoicesPageResponse.Type;
 
-const describeHttpFailure = (prefix: string, cause: KsefHttpFailure): Effect.Effect<string> => {
-  if (
-    !Predicate.isTagged(cause, "HttpClientError") ||
-    !Predicate.isTagged(cause.reason, "StatusCodeError")
-  ) {
-    return Effect.succeed(`${prefix}: ${Cause.pretty(Cause.fail(cause))}`);
-  }
+const sessionIsNotOurs = ({ status, reasonCode, errorCodes }: KsefHttpRefusal): boolean =>
+  status === 404 ||
+  (status === 403 && reasonCode === "insufficient-resource-access") ||
+  (status === 400 && errorCodes.includes(SESSION_NOT_FOUND_CODE));
 
-  const status = `${prefix} (HTTP ${String(cause.reason.response.status)})`;
-
-  return cause.reason.response.json.pipe(
-    Effect.flatMap(Schema.decodeUnknownEffect(KsefExceptionResponse)),
-    Effect.map((body) =>
-      (body.exception?.exceptionDetailList ?? []).map((detail) =>
-        [
-          detail.exceptionCode === undefined ? undefined : String(detail.exceptionCode),
-          detail.exceptionDescription,
-          ...(detail.details ?? []),
-        ]
-          .filter((part) => part !== undefined && part !== null && part !== "")
-          .join(" · "),
-      ),
-    ),
-    Effect.map((details) => (details.length === 0 ? status : `${status}: ${details.join("; ")}`)),
-    Effect.orElseSucceed(() => status),
-  );
-};
+const outcomeOfFailedSend = (cause: KsefHttpFailure): Effect.Effect<KsefSubmitOutcome> =>
+  Option.exists(httpStatusOf(cause), (status) => status >= 400 && status < 500)
+    ? Effect.map(describeHttpFailure("KSeF nie przyjął faktury", cause), (reason) =>
+        KsefSubmitOutcome.Refused({ reason }),
+      )
+    : Effect.map(describeHttpFailure("KSeF nie potwierdził przyjęcia faktury", cause), (reason) =>
+        KsefSubmitOutcome.Unknown({
+          reason: `${sentence(reason)} Nie wiadomo, czy faktura dotarła do KSeF.`,
+        }),
+      );
 
 const failWithReason =
   <E>(prefix: string, makeError: (reason: string) => E) =>
@@ -193,6 +210,47 @@ const queryWindows = (
   return windows;
 };
 
+const lookupWindow = (issueDate: IsoDate, now: DateTime.Utc): Option.Option<QueryWindow> => {
+  const day = DateTime.makeUnsafe(`${issueDate}T00:00:00Z`);
+  const from = DateTime.subtract(day, { days: 1 });
+  const dayAfterEnd = DateTime.subtract(DateTime.add(day, { days: 2 }), { seconds: 1 });
+  const to = DateTime.isLessThan(now, dayAfterEnd) ? now : dayAfterEnd;
+
+  return DateTime.isLessThan(to, from)
+    ? Option.none()
+    : Option.some({ from: DateTime.formatIso(from), to: DateTime.formatIso(to) });
+};
+
+const symmetricKeyCertificate = (
+  certificates: ReadonlyArray<PublicKeyCertificate>,
+  now: DateTime.Utc,
+): Option.Option<PublicKeyCertificate> => {
+  let chosen: Option.Option<{
+    readonly certificate: PublicKeyCertificate;
+    readonly validFrom: DateTime.Utc;
+  }> = Option.none();
+
+  for (const certificate of certificates) {
+    const validFrom = DateTime.make(certificate.validFrom);
+    const validTo = DateTime.make(certificate.validTo);
+
+    if (
+      certificate.usage.includes("SymmetricKeyEncryption") &&
+      Option.isSome(validFrom) &&
+      Option.isSome(validTo) &&
+      !DateTime.isGreaterThan(validFrom.value, now) &&
+      DateTime.isLessThan(now, validTo.value) &&
+      (Option.isNone(chosen) || DateTime.isGreaterThan(validFrom.value, chosen.value.validFrom))
+    ) {
+      chosen = Option.some({ certificate, validFrom: validFrom.value });
+    }
+  }
+
+  return Option.map(chosen, (found) => found.certificate);
+};
+
+const problemDetails = HttpClientRequest.setHeader("X-Error-Format", "problem-details");
+
 const toMinorUnits = (amount: number): Grosze => Grosze.make(Math.round(amount * 100));
 
 interface BuyerIdentity {
@@ -231,6 +289,18 @@ const metadataBuyerCountryAndId = (
   );
 };
 
+interface KsefSignIn {
+  readonly accessToken: Redacted.Redacted;
+  readonly certificates: ReadonlyArray<PublicKeyCertificate>;
+}
+
+interface OpenSession {
+  readonly url: string;
+  readonly reference: string;
+  readonly accessToken: Redacted.Redacted;
+  readonly invoice: EncryptedInvoice;
+}
+
 export interface KsefHttpGatewayOptions {
   readonly baseUrls?: Readonly<Record<KsefEnvironment, string>>;
 }
@@ -243,12 +313,15 @@ export const KsefHttpGateway = {
         const http = yield* HttpClient.HttpClient;
         const baseUrls = options.baseUrls ?? KSEF_BASE_URLS;
 
+        const baseUrlOf = (credentials: KsefCredentials): string =>
+          baseUrls[credentials.environment].replace(/\/$/u, "");
+
         const authenticate = (
-          baseUrl: string,
-          nip: string,
-          token: Redacted.Redacted,
-        ): Effect.Effect<Redacted.Redacted, KsefAuthenticationError> =>
+          credentials: KsefCredentials,
+        ): Effect.Effect<KsefSignIn, KsefAuthenticationError> =>
           Effect.gen(function* () {
+            const baseUrl = baseUrlOf(credentials);
+
             const certificates = yield* http
               .execute(
                 HttpClientRequest.get(`${baseUrl}/security/public-key-certificates`).pipe(
@@ -291,7 +364,7 @@ export const KsefHttpGateway = {
 
             const encryptedToken = yield* encryptKsefTokenWithCertificate(
               tokenCert.certificate,
-              Redacted.value(token),
+              Redacted.value(credentials.token),
               challenge.timestampMs,
             );
 
@@ -301,7 +374,7 @@ export const KsefHttpGateway = {
                   HttpClientRequest.acceptJson,
                   HttpClientRequest.bodyJsonUnsafe({
                     challenge: challenge.challenge,
-                    contextIdentifier: { type: "Nip", value: nip },
+                    contextIdentifier: { type: "Nip", value: credentials.nip },
                     encryptedToken,
                   }),
                 ),
@@ -383,14 +456,242 @@ export const KsefHttpGateway = {
                 ),
               );
 
-            return Redacted.make(redeemed.accessToken.token);
+            return { accessToken: Redacted.make(redeemed.accessToken.token), certificates };
+          });
+
+        const openSession = (
+          request: SubmitInvoiceRequest,
+        ): Effect.Effect<
+          OpenSession,
+          KsefAuthenticationError | KsefApiError | KsefEncryptionError
+        > =>
+          Effect.gen(function* () {
+            const baseUrl = baseUrlOf(request.credentials);
+            const signIn = yield* authenticate(request.credentials);
+
+            const certificate = yield* Effect.fromOption(
+              symmetricKeyCertificate(signIn.certificates, yield* DateTime.now),
+            ).pipe(
+              Effect.mapError(
+                () =>
+                  new KsefApiError({
+                    reason:
+                      "KSeF nie zwrócił ważnego certyfikatu SymmetricKeyEncryption do szyfrowania faktur.",
+                  }),
+              ),
+            );
+
+            const invoice = yield* encryptInvoice(certificate.certificate, request.xml);
+
+            const opened = yield* http
+              .execute(
+                HttpClientRequest.post(`${baseUrl}/sessions/online`).pipe(
+                  HttpClientRequest.acceptJson,
+                  problemDetails,
+                  HttpClientRequest.bearerToken(Redacted.value(signIn.accessToken)),
+                  HttpClientRequest.bodyJsonUnsafe({
+                    formCode: FA3_FORM_CODE,
+                    encryption: {
+                      encryptedSymmetricKey: invoice.encryptedSymmetricKey,
+                      initializationVector: invoice.initializationVector,
+                      publicKeyId: certificate.publicKeyId ?? undefined,
+                    },
+                  }),
+                ),
+              )
+              .pipe(
+                Effect.flatMap(HttpClientResponse.filterStatusOk),
+                Effect.flatMap(HttpClientResponse.schemaBodyJson(OpenOnlineSessionResponse)),
+                Effect.timeout(Duration.seconds(15)),
+                Effect.catch(apiFailure("Nie udało się otworzyć sesji wysyłki faktur w KSeF")),
+              );
+
+            return {
+              url: `${baseUrl}/sessions/online/${encodeURIComponent(opened.referenceNumber)}`,
+              reference: opened.referenceNumber,
+              accessToken: signIn.accessToken,
+              invoice,
+            };
+          });
+
+        const sendInvoice = (session: OpenSession): Effect.Effect<KsefSubmitOutcome> =>
+          http
+            .execute(
+              HttpClientRequest.post(`${session.url}/invoices`).pipe(
+                HttpClientRequest.acceptJson,
+                problemDetails,
+                HttpClientRequest.bearerToken(Redacted.value(session.accessToken)),
+                HttpClientRequest.bodyJsonUnsafe({
+                  invoiceHash: session.invoice.invoiceHash,
+                  invoiceSize: session.invoice.invoiceSize,
+                  encryptedInvoiceHash: session.invoice.encryptedInvoiceHash,
+                  encryptedInvoiceSize: session.invoice.encryptedInvoiceSize,
+                  encryptedInvoiceContent: session.invoice.encryptedInvoiceContent,
+                  offlineMode: false,
+                }),
+              ),
+            )
+            .pipe(
+              Effect.flatMap(HttpClientResponse.filterStatusOk),
+              Effect.flatMap(HttpClientResponse.schemaBodyJson(SendInvoiceResponse)),
+              Effect.timeout(SEND_INVOICE_TIMEOUT),
+              Effect.map((sent) =>
+                KsefSubmitOutcome.Taken({
+                  sessionReference: session.reference,
+                  invoiceReference: sent.referenceNumber,
+                }),
+              ),
+              Effect.catch(outcomeOfFailedSend),
+            );
+
+        const closeSession = (session: OpenSession): Effect.Effect<void> =>
+          http
+            .execute(
+              HttpClientRequest.post(`${session.url}/close`).pipe(
+                problemDetails,
+                HttpClientRequest.bearerToken(Redacted.value(session.accessToken)),
+              ),
+            )
+            .pipe(
+              Effect.flatMap(HttpClientResponse.filterStatusOk),
+              Effect.timeout(Duration.seconds(15)),
+              Effect.asVoid,
+              Effect.catch((cause) =>
+                Effect.flatMap(
+                  describeHttpFailure("Nie udało się zamknąć sesji KSeF", cause),
+                  (reason) =>
+                    Effect.logWarning("KSeF session left open", {
+                      sessionReference: session.reference,
+                      reason,
+                    }),
+                ),
+              ),
+            );
+
+        const readSessionInvoices = (
+          url: string,
+          accessToken: Redacted.Redacted,
+          continuationToken: Option.Option<string>,
+        ): Effect.Effect<Option.Option<SessionInvoicesPageResponse>, KsefApiError> =>
+          http
+            .execute(
+              HttpClientRequest.get(url).pipe(
+                HttpClientRequest.acceptJson,
+                problemDetails,
+                HttpClientRequest.bearerToken(Redacted.value(accessToken)),
+                HttpClientRequest.setHeaders(
+                  Option.match(continuationToken, {
+                    onNone: () => ({}),
+                    onSome: (token) => ({ "x-continuation-token": token }),
+                  }),
+                ),
+              ),
+            )
+            .pipe(
+              Effect.flatMap(HttpClientResponse.filterStatusOk),
+              Effect.flatMap(HttpClientResponse.schemaBodyJson(SessionInvoicesPageResponse)),
+              Effect.timeout(Duration.seconds(15)),
+              Effect.asSome,
+              Effect.catch((cause) =>
+                Effect.flatMap(httpRefusalOf(cause), (refusal) =>
+                  Option.exists(refusal, sessionIsNotOurs)
+                    ? Effect.succeedNone
+                    : apiFailure("Nie udało się odczytać faktur sesji w KSeF")(cause),
+                ),
+              ),
+            );
+
+        const findInSession = (
+          credentials: KsefCredentials,
+          sessionReference: string,
+          invoiceHash: string,
+        ): Effect.Effect<Option.Option<string>, KsefAuthenticationError | KsefApiError> =>
+          Effect.gen(function* () {
+            const url = `${baseUrlOf(credentials)}/sessions/${encodeURIComponent(sessionReference)}/invoices?pageSize=${String(SESSION_INVOICES_PAGE_SIZE)}`;
+            const { accessToken } = yield* authenticate(credentials);
+            let continuationToken = Option.none<string>();
+
+            for (let read = 0; read < MAX_SESSION_INVOICE_PAGES; read += 1) {
+              const page = yield* readSessionInvoices(url, accessToken, continuationToken);
+
+              if (Option.isNone(page)) {
+                return Option.none();
+              }
+
+              for (const invoice of page.value.invoices) {
+                if (invoice.invoiceHash === invoiceHash && Predicate.isString(invoice.ksefNumber)) {
+                  return Option.some(invoice.ksefNumber);
+                }
+              }
+
+              continuationToken = Option.filter(
+                Option.fromNullishOr(page.value.continuationToken),
+                (token) => token !== "",
+              );
+
+              if (Option.isNone(continuationToken)) {
+                return Option.none();
+              }
+            }
+
+            return yield* new KsefApiError({
+              reason: `Sesja ${sessionReference} w KSeF ma ponad ${String(MAX_SESSION_INVOICE_PAGES * SESSION_INVOICES_PAGE_SIZE)} faktur, więc nie da się w niej odszukać tej faktury.`,
+            });
+          });
+
+        const findByNumber = (
+          request: LocateInvoiceRequest,
+          invoiceHash: string,
+        ): Effect.Effect<Option.Option<string>, KsefAuthenticationError | KsefApiError> =>
+          Effect.gen(function* () {
+            const window = lookupWindow(request.issueDate, yield* DateTime.now);
+
+            if (Option.isNone(window)) {
+              return Option.none();
+            }
+
+            const baseUrl = baseUrlOf(request.credentials);
+            const signIn = yield* authenticate(request.credentials);
+
+            const page = yield* http
+              .execute(
+                HttpClientRequest.post(
+                  `${baseUrl}/invoices/query/metadata?sortOrder=Asc&pageOffset=0&pageSize=${String(LOOKUP_PAGE_SIZE)}`,
+                ).pipe(
+                  HttpClientRequest.acceptJson,
+                  problemDetails,
+                  HttpClientRequest.bearerToken(Redacted.value(signIn.accessToken)),
+                  HttpClientRequest.bodyJsonUnsafe({
+                    subjectType: "Subject1",
+                    dateRange: {
+                      dateType: "Issue",
+                      from: window.value.from,
+                      to: window.value.to,
+                    },
+                    invoiceNumber: request.number,
+                  }),
+                ),
+              )
+              .pipe(
+                Effect.flatMap(HttpClientResponse.filterStatusOk),
+                Effect.flatMap(HttpClientResponse.schemaBodyJson(InvoiceLookupPageResponse)),
+                Effect.timeout(Duration.seconds(20)),
+                Effect.catch(apiFailure("Nie udało się wyszukać faktury w KSeF")),
+              );
+
+            return Option.map(
+              Option.fromNullishOr(
+                page.invoices.find((invoice) => invoice.invoiceHash === invoiceHash),
+              ),
+              ({ ksefNumber }) => ksefNumber,
+            );
           });
 
         return KsefGateway.of({
           fetchSalesInvoices: (request) =>
             Effect.gen(function* () {
-              const baseUrl = baseUrls[request.environment].replace(/\/$/u, "");
-              const accessToken = yield* authenticate(baseUrl, request.nip, request.token);
+              const baseUrl = baseUrlOf(request.credentials);
+              const { accessToken } = yield* authenticate(request.credentials);
               const collected: Array<typeof InvoiceMetadataItem.Type> = [];
               const windows = queryWindows(request.dateFrom, request.dateTo, yield* DateTime.now);
 
@@ -495,6 +796,70 @@ export const KsefHttpGateway = {
                 { concurrency: XML_FETCH_CONCURRENCY },
               );
             }),
+          submitInvoice: Effect.fn("KsefHttpGateway.submitInvoice")(function* (
+            request: SubmitInvoiceRequest,
+          ) {
+            return yield* Effect.matchEffect(openSession(request), {
+              onFailure: (error) =>
+                Effect.succeed(KsefSubmitOutcome.Refused({ reason: error.reason })),
+              onSuccess: (session) => Effect.tap(sendInvoice(session), () => closeSession(session)),
+            });
+          }),
+          checkSubmission: Effect.fn("KsefHttpGateway.checkSubmission")(function* (
+            request: CheckSubmissionRequest,
+          ) {
+            const baseUrl = baseUrlOf(request.credentials);
+            const signIn = yield* authenticate(request.credentials);
+
+            const response = yield* http
+              .execute(
+                HttpClientRequest.get(
+                  `${baseUrl}/sessions/${encodeURIComponent(request.sessionReference)}/invoices/${encodeURIComponent(request.invoiceReference)}`,
+                ).pipe(
+                  HttpClientRequest.acceptJson,
+                  problemDetails,
+                  HttpClientRequest.bearerToken(Redacted.value(signIn.accessToken)),
+                ),
+              )
+              .pipe(
+                Effect.flatMap(HttpClientResponse.filterStatusOk),
+                Effect.flatMap(HttpClientResponse.schemaBodyJson(SessionInvoiceStatusResponse)),
+                Effect.timeout(Duration.seconds(15)),
+                Effect.catch(apiFailure("Nie udało się odczytać statusu faktury w KSeF")),
+              );
+
+            return yield* Effect.fromResult(submissionStatusOf(response));
+          }),
+          locateInvoice: Effect.fn("KsefHttpGateway.locateInvoice")(function* (
+            request: LocateInvoiceRequest,
+          ) {
+            const invoiceHash = yield* invoiceHashOf(request.xml).pipe(
+              Effect.mapError((error) => new KsefApiError({ reason: error.reason })),
+            );
+
+            const held =
+              request.originalSessionReference === null
+                ? yield* findByNumber(request, invoiceHash)
+                : yield* findInSession(
+                    request.credentials,
+                    request.originalSessionReference,
+                    invoiceHash,
+                  );
+
+            if (Option.isNone(held)) {
+              return Option.none();
+            }
+
+            return yield* Effect.fromOption(ksefNumberOf(held.value)).pipe(
+              Effect.asSome,
+              Effect.mapError(
+                () =>
+                  new KsefApiError({
+                    reason: `KSeF zwrócił fakturę ${request.number} z niepoprawnym numerem KSeF.`,
+                  }),
+              ),
+            );
+          }),
         });
       }),
     ),

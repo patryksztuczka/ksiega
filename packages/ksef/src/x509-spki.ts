@@ -1,6 +1,8 @@
 import { KsefAuthenticationError } from "@ksiega/domain/accounting/accounting.errors";
 import { Effect, Option } from "effect";
 
+import { KsefEncryptionError } from "./ksef-gateway.errors.ts";
+
 export const base64ToBytes = (encoded: string): Uint8Array<ArrayBuffer> => {
   const cleaned = encoded.replace(/\s+/gu, "");
   const binary = globalThis.atob(cleaned);
@@ -114,16 +116,15 @@ export const extractSpkiFromX509Der = (
   return Option.some(copy);
 };
 
-export const encryptKsefTokenWithCertificate = (
+export const encryptWithCertificate = (
   certificateBase64: string,
-  token: string,
-  timestampMs: number,
-): Effect.Effect<string, KsefAuthenticationError> =>
+  payload: Uint8Array<ArrayBuffer>,
+): Effect.Effect<Uint8Array<ArrayBuffer>, KsefEncryptionError> =>
   Effect.gen(function* () {
     const certBytes = yield* Effect.try({
       try: () => base64ToBytes(certificateBase64),
       catch: () =>
-        new KsefAuthenticationError({
+        new KsefEncryptionError({
           reason: "Nieprawidłowe kodowanie Base64 certyfikatu publicznego KSeF.",
         }),
     });
@@ -131,7 +132,7 @@ export const encryptKsefTokenWithCertificate = (
     const spki = extractSpkiFromX509Der(certBytes);
 
     if (Option.isNone(spki)) {
-      return yield* new KsefAuthenticationError({
+      return yield* new KsefEncryptionError({
         reason: "Nie udało się odczytać klucza publicznego SPKI z certyfikatu X.509 KSeF.",
       });
     }
@@ -146,20 +147,31 @@ export const encryptKsefTokenWithCertificate = (
           ["encrypt"],
         ),
       catch: (cause) =>
-        new KsefAuthenticationError({
+        new KsefEncryptionError({
           reason: `Nie udało się zaimportować klucza RSA-OAEP z certyfikatu KSeF: ${String(cause)}`,
         }),
     });
 
-    const payload = new TextEncoder().encode(`${token}|${String(timestampMs)}`);
-
     const encrypted = yield* Effect.tryPromise({
       try: () => globalThis.crypto.subtle.encrypt({ name: "RSA-OAEP" }, publicKey, payload),
       catch: (cause) =>
-        new KsefAuthenticationError({
-          reason: `Szyfrowanie tokena KSeF nie powiodło się: ${String(cause)}`,
+        new KsefEncryptionError({
+          reason: `Szyfrowanie kluczem publicznym KSeF nie powiodło się: ${String(cause)}`,
         }),
     });
 
-    return bytesToBase64(new Uint8Array(encrypted));
+    return new Uint8Array(encrypted);
   });
+
+export const encryptKsefTokenWithCertificate = (
+  certificateBase64: string,
+  token: string,
+  timestampMs: number,
+): Effect.Effect<string, KsefAuthenticationError> =>
+  encryptWithCertificate(
+    certificateBase64,
+    new TextEncoder().encode(`${token}|${String(timestampMs)}`),
+  ).pipe(
+    Effect.map(bytesToBase64),
+    Effect.mapError((error) => new KsefAuthenticationError({ reason: error.reason })),
+  );

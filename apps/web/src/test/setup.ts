@@ -23,4 +23,12 @@ class InertResizeObserver implements ResizeObserver {
 
 window.ResizeObserver = InertResizeObserver;
 
+Element.prototype.hasPointerCapture = () => false;
+
+Element.prototype.setPointerCapture = () => undefined;
+
+Element.prototype.releasePointerCapture = () => undefined;
+
+Element.prototype.scrollIntoView = () => undefined;
+
 afterEach(cleanup);

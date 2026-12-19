@@ -105,7 +105,11 @@ describe("RevenueLedgerPage", () => {
 
     expect(await screen.findByText(/Brak wpisów w ewidencji za 2026 rok/)).toBeInTheDocument();
 
-    await userEvent.type(screen.getByLabelText("Numer dowodu / faktury (K_4)"), "FV/2026/01/001");
+    await userEvent.click(screen.getAllByRole("button", { name: "Nowy wpis" })[0]!);
+    await userEvent.type(
+      await screen.findByLabelText("Numer dowodu / faktury (K_4)"),
+      "FV/2026/01/001",
+    );
     await userEvent.type(screen.getByLabelText("Przychód w PLN (K_8)"), "10000,00");
     await userEvent.click(screen.getByRole("button", { name: "Dodaj wpis do ewidencji" }));
 

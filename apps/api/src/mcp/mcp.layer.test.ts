@@ -3,13 +3,20 @@ import { assert, describe, it } from "@effect/vitest";
 import { AccessTokenUserNotFoundError, Auth } from "@ksiega/auth";
 import { layerSubprocess } from "@ksiega/capability/code-mode";
 import {
+  BuyerService,
+  InvoiceService,
   KsefImportService,
   RevenueLedgerService,
   TaxpayerProfileService,
   TaxSummaryService,
 } from "@ksiega/core/accounting";
-import { RevenueEntryNotFoundError } from "@ksiega/domain/accounting/accounting.errors";
-import { Grosze, IsoDate } from "@ksiega/domain/accounting/money";
+import {
+  InvoiceNotFoundError,
+  KsefNotConfiguredError,
+  RevenueEntryNotFoundError,
+} from "@ksiega/domain/accounting/accounting.errors";
+import { Invoice, InvoiceId, InvoiceXml } from "@ksiega/domain/accounting/invoice";
+import { CurrencyCode, Grosze, IsoDate } from "@ksiega/domain/accounting/money";
 import {
   DocumentNumber,
   RevenueEntry,
@@ -33,6 +40,23 @@ const alice = new User({
 
 const missingId = RevenueEntryId.make("3f0c5c1e-8a4b-4c3e-9a51-6f1f2d1b7c10");
 
+const draftId = InvoiceId.make("5b2e7c9a-1d4f-4a6b-8c3d-9e0f1a2b3c4d");
+
+const blankDraft = {
+  number: null,
+  issueDate: "2026-12-14",
+  saleDate: null,
+  paymentDueDate: null,
+  lumpSumRate: null,
+  vatTreatment: null,
+  currency: "EUR",
+  buyerId: null,
+  buyer: { name: "Acme GmbH", taxIdentifier: null, address: null, email: null },
+  items: [{ name: "Consulting", quantity: 1500, unit: null, unitPriceMinor: null }],
+  notes: null,
+  paidOn: null,
+} as const;
+
 const ownedBy = (ownerId: UserId) =>
   new RevenueEntry({
     id: RevenueEntryId.make("7a1d1f0e-2b8c-4f5e-9d3a-0c6b5e4f3a21"),
@@ -49,6 +73,28 @@ const ownedBy = (ownerId: UserId) =>
     createdAt: DateTime.makeUnsafe(0),
   });
 
+const draftOf = (id: InvoiceId) =>
+  Invoice.cases.Draft.make({
+    id,
+    revision: 4,
+    content: {
+      number: null,
+      issueDate: null,
+      saleDate: null,
+      paymentDueDate: null,
+      lumpSumRate: null,
+      vatTreatment: null,
+      currency: CurrencyCode.make("PLN"),
+      buyerId: null,
+      buyer: { name: null, taxIdentifier: null, address: null, email: null },
+      items: [],
+      notes: null,
+      paidOn: null,
+    },
+    rejection: null,
+    updatedAt: DateTime.makeUnsafe(0),
+  });
+
 const AccountingServicesFake = Layer.mergeAll(
   Layer.mock(TaxpayerProfileService)({ get: () => Effect.succeed(null) }),
   Layer.mock(RevenueLedgerService)({
@@ -58,6 +104,25 @@ const AccountingServicesFake = Layer.mergeAll(
   Layer.mock(TaxSummaryService)({ listZusPayments: () => Effect.succeed([]) }),
   Layer.mock(KsefImportService)({
     getConnection: () => Effect.succeed({ connection: null, encryptionConfigured: false }),
+  }),
+  Layer.mock(BuyerService)({ list: () => Effect.succeed([]) }),
+  Layer.mock(InvoiceService)({
+    saveDraft: (_ownerId, id, content) =>
+      Effect.succeed(
+        Invoice.cases.Draft.make({
+          id,
+          revision: 1,
+          content,
+          rejection: null,
+          updatedAt: DateTime.makeUnsafe(0),
+        }),
+      ),
+    review: (_ownerId, id) => Effect.fail(new InvoiceNotFoundError({ id })),
+    send: () =>
+      Effect.fail(new KsefNotConfiguredError({ reason: "Brak zapisanego połączenia z KSeF." })),
+    check: (_ownerId, id) => Effect.succeed(draftOf(id)),
+    getXml: (ownerId) =>
+      Effect.succeed({ fileName: "faktura-1-12-2026.xml", xml: `<Faktura owner="${ownerId}"/>` }),
   }),
 );
 
@@ -161,6 +226,8 @@ const ToolError = Schema.Struct({
 
 const EntryList = Schema.Struct({ entries: Schema.Array(RevenueEntry) });
 
+const SavedDraft = Schema.Struct({ invoice: Invoice.cases.Draft });
+
 const ProgramResult = Schema.Struct({
   result: Schema.Array(Schema.String),
   toolCalls: Schema.Array(Schema.String),
@@ -237,6 +304,12 @@ describe("McpLayer with access tokens", () => {
       assert.include(names, "getTaxYearSummary");
       assert.include(names, "exportJpkEwp");
       assert.include(names, "fetchKsefInvoices");
+      assert.include(names, "saveBuyer");
+      assert.include(names, "saveInvoiceDraft");
+      assert.include(names, "reviewInvoice");
+      assert.include(names, "sendInvoice");
+      assert.include(names, "checkInvoice");
+      assert.include(names, "getInvoiceXml");
       assert.include(names, "search");
       assert.include(names, "execute");
     }),
@@ -256,6 +329,81 @@ describe("McpLayer with access tokens", () => {
         result.structuredContent.entries.map((entry) => entry.documentNumber),
         ["FV/user-alice"],
       );
+    }),
+  );
+
+  it.effect("saves an Invoice Draft that is mostly blank", () =>
+    Effect.gen(function* () {
+      const handler = yield* serve(AuthWithAccessTokens);
+
+      const { result } = yield* read(
+        ToolResult(SavedDraft),
+        yield* send(handler, callTool("saveInvoiceDraft", { id: draftId, content: blankDraft })),
+      );
+
+      assert.isFalse(result.isError ?? false);
+      assert.strictEqual(result.structuredContent.invoice.id, draftId);
+      assert.strictEqual(result.structuredContent.invoice.revision, 1);
+      assert.strictEqual(result.structuredContent.invoice.content.buyer.name, "Acme GmbH");
+      assert.strictEqual(result.structuredContent.invoice.content.items[0]?.quantity, 1500);
+      assert.isNull(result.structuredContent.invoice.content.number);
+    }),
+  );
+
+  it.effect("returns InvoiceNotFoundError from a review as a tool error result", () =>
+    Effect.gen(function* () {
+      const handler = yield* serve(AuthWithAccessTokens);
+
+      const { result } = yield* read(
+        ToolError,
+        yield* send(handler, callTool("reviewInvoice", { id: draftId })),
+      );
+
+      const error = yield* Schema.decodeEffect(Schema.fromJsonString(InvoiceNotFoundError))(
+        result.content.map((part) => part.text).join(""),
+      );
+
+      assert.strictEqual(error.id, draftId);
+    }),
+  );
+
+  it.effect("returns KsefNotConfiguredError from a send as a tool error result", () =>
+    Effect.gen(function* () {
+      const handler = yield* serve(AuthWithAccessTokens);
+
+      const { result } = yield* read(
+        ToolError,
+        yield* send(handler, callTool("sendInvoice", { id: draftId, revision: 4 })),
+      );
+
+      const error = yield* Schema.decodeEffect(Schema.fromJsonString(KsefNotConfiguredError))(
+        result.content.map((part) => part.text).join(""),
+      );
+
+      assert.strictEqual(error.reason, "Brak zapisanego połączenia z KSeF.");
+    }),
+  );
+
+  it.effect("checks an Invoice and returns its FA(3) XML for the Current User", () =>
+    Effect.gen(function* () {
+      const handler = yield* serve(AuthWithAccessTokens);
+
+      const checked = yield* read(
+        ToolResult(SavedDraft),
+        yield* send(handler, callTool("checkInvoice", { id: draftId })),
+      );
+
+      const xml = yield* read(
+        ToolResult(InvoiceXml),
+        yield* send(handler, callTool("getInvoiceXml", { id: draftId })),
+      );
+
+      assert.strictEqual(checked.result.structuredContent.invoice.id, draftId);
+      assert.strictEqual(checked.result.structuredContent.invoice.revision, 4);
+      assert.deepStrictEqual(xml.result.structuredContent, {
+        fileName: "faktura-1-12-2026.xml",
+        xml: '<Faktura owner="user-alice"/>',
+      });
     }),
   );
 

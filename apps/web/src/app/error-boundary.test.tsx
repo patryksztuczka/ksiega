@@ -12,7 +12,7 @@ const Crash = (): ReactNode => {
 
 const expectRecovery = () => {
   expect(screen.getByRole("button", { name: "Odśwież stronę" })).toBeInTheDocument();
-  expect(screen.getByRole("link", { name: "Wróć do ewidencji" })).toHaveAttribute("href", "/");
+  expect(screen.getByRole("link", { name: "Wróć na pulpit" })).toHaveAttribute("href", "/");
   expect(screen.queryByText(/private database credentials/)).not.toBeInTheDocument();
   expect(screen.queryByRole("navigation")).not.toBeInTheDocument();
 };
@@ -63,7 +63,7 @@ describe("error recovery", () => {
     render(<NotFoundPage />);
 
     expect(screen.getByRole("heading", { name: "Nie znaleziono strony." })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Wróć do ewidencji" })).toHaveAttribute("href", "/");
+    expect(screen.getByRole("link", { name: "Wróć na pulpit" })).toHaveAttribute("href", "/");
     expect(screen.queryByRole("button", { name: "Odśwież stronę" })).not.toBeInTheDocument();
   });
 });

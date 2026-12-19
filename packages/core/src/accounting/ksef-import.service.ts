@@ -144,9 +144,11 @@ export class KsefImportService extends Context.Service<KsefImportService, KsefIm
         });
 
         const remoteInvoices = yield* ksef.fetchSalesInvoices({
-          environment: connection.value.environment,
-          nip: profile.value.nip,
-          token,
+          credentials: {
+            environment: connection.value.environment,
+            nip: profile.value.nip,
+            token,
+          },
           dateFrom: input.dateFrom,
           dateTo: input.dateTo,
         });
