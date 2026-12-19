@@ -48,7 +48,9 @@ const Database = Effect.gen(function* () {
 });
 
 const WorkerAuthLayer = Layer.unwrap(
-  Effect.map(Database, (connection) => AuthLayer(Auth.layer, CloudflareHyperdrive(connection))),
+  Effect.map(Database, (connection) =>
+    AuthLayer(Auth.layer, CloudflareHyperdrive(connection), Cloudflare.Email.SendBinding),
+  ),
 );
 
 export default class Api extends Cloudflare.Worker<Api>()(

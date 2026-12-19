@@ -10,7 +10,8 @@ import {
 } from "@ksiega/core/accounting";
 import { AccountingRepositoryLayer } from "@ksiega/database";
 import { KsefHttpGateway, WebCryptoSecretCipher } from "@ksiega/ksef";
-import { MailpitMailer } from "@ksiega/mail";
+import { CloudflareEmailMailer, MailpitMailer } from "@ksiega/mail";
+import type { CloudflareEmailBinding } from "@ksiega/mail";
 import { NbpHttpClient } from "@ksiega/nbp";
 import { Config, Effect, Layer } from "effect";
 import { FetchHttpClient, HttpMiddleware, HttpRouter, HttpServerRequest } from "effect/http";
@@ -44,20 +45,27 @@ const isAuthPath = (pathname: string) =>
   pathname.startsWith("/.well-known/oauth-") ||
   pathname.startsWith("/.well-known/openid-configuration");
 
+const MailTransport = Config.Literals(["mailpit", "cloudflare-email"], "MAIL_TRANSPORT");
+
 const MailerLayer = Layer.unwrap(
   Effect.map(
-    Config.Literals(["mailpit"], "MAIL_TRANSPORT"),
-    (transport) => ({ mailpit: MailpitMailer.layerConfig })[transport],
+    MailTransport,
+    (transport) =>
+      ({
+        mailpit: MailpitMailer.layerConfig,
+        "cloudflare-email": CloudflareEmailMailer.layerConfig,
+      })[transport],
   ),
 );
 
-export const AuthLayer = <E, R, DE, DR>(
+export const AuthLayer = <E, R, DE, DR, BE, BR>(
   auth: Layer.Layer<Auth, E, R>,
   database: Layer.Layer<AuthDatabase, DE, DR>,
+  emailBinding: Layer.Layer<CloudflareEmailBinding, BE, BR>,
 ) =>
   auth.pipe(
     Layer.provide(database),
-    Layer.provide(MailerLayer),
+    Layer.provide(MailerLayer.pipe(Layer.provide(emailBinding))),
     Layer.provide(SocialSignIn.layerConfig),
   );
 
