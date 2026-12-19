@@ -9,7 +9,7 @@ import { McpProtocol, McpServer } from "effect/ai";
 import { AccountingCapabilities } from "../capabilities/accounting.capabilities.ts";
 
 const McpTransportLayer = McpServer.layerHttpRequestScoped({
-  name: "ksiega",
+  name: "taxos",
   version: "1.0.0",
   path: "/api/mcp",
   protocols: [McpProtocol.v2026_07_28],

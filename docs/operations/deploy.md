@@ -31,7 +31,7 @@ KSEF_ENCRYPTION_KEY=<output of: openssl rand -base64 32>
 | `AUTH_BASE_URL`       | Serves the Worker on this URL's hostname ([Custom domain](#custom-domain)) and builds the links in account mail from it.                                               |
 | `MAIL_TRANSPORT`      | Picks the `Mailer` adapter. A deploy uses `cloudflare-email` ([Mail transport](#mail-transport)).                                                                      |
 | `MAIL_FROM_EMAIL`     | The sender of account mail. The deploy onboards its domain for sending.                                                                                                |
-| `MAIL_FROM_NAME`      | The name shown next to the sender address. Defaults to `ksiega`.                                                                                                       |
+| `MAIL_FROM_NAME`      | The name shown next to the sender address. Defaults to `taxOS`.                                                                                                        |
 | `KSEF_ENCRYPTION_KEY` | Encrypts stored KSeF tokens. Without it KSeF operations fail and the other screens keep working (accounting ADR 0003). Changing it makes the stored tokens unreadable. |
 
 In CI, set the same names as secrets instead. `APP_ENV=production pnpm env:check` fails while `DATABASE_URL`, `AUTH_BASE_URL`, `MAIL_TRANSPORT` or `MAIL_FROM_EMAIL` is missing.
@@ -59,7 +59,7 @@ When a send fails, the Worker logs `account mail failed` with the recipient and 
 
 ## Stack state
 
-Alchemy keeps the state of this stack on Cloudflare, in a Worker and its Durable Object that the first deploy creates. `Cloudflare.state({ name: "ksiega" })` in `apps/infra/alchemy.run.ts` names the Worker `alchemy-state-store-ksiega`, so nobody takes it for a stray Worker. Deleting it loses the record of what the stack owns. If that happens, `pnpm --filter @ksiega/infra exec alchemy deploy --stage prod --adopt` recreates the store and adopts the resources still there. The api Worker has the fixed name `ksiega`, so the deploy finds it instead of creating a second Worker.
+Alchemy keeps the state of this stack on Cloudflare, in a Worker and its Durable Object that the first deploy creates. `Cloudflare.state({ name: "taxos" })` in `apps/infra/alchemy.run.ts` names the Worker `alchemy-state-store-taxos`, so nobody takes it for a stray Worker. Deleting it loses the record of what the stack owns. If that happens, `pnpm --filter @ksiega/infra exec alchemy deploy --stage prod --adopt` recreates the store and adopts the resources still there. The api Worker has the fixed name `taxos`, so the deploy finds it instead of creating a second Worker.
 
 ## Deploy
 

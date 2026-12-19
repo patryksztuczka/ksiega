@@ -9,7 +9,7 @@ const StateLayer = Layer.unwrap(
   Effect.gen(function* () {
     const dev = yield* Alchemy.ALCHEMY_DEV;
 
-    return dev ? Alchemy.localState() : Cloudflare.state({ name: "ksiega" });
+    return dev ? Alchemy.localState() : Cloudflare.state({ name: "taxos" });
   }).pipe(Effect.orDie),
 );
 
@@ -35,7 +35,7 @@ const MailSendingSubdomain = Effect.gen(function* () {
 });
 
 export default Alchemy.Stack(
-  "Ksiega",
+  "Taxos",
   {
     providers: Cloudflare.providers(),
     state: StateLayer,

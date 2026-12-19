@@ -15,7 +15,7 @@ import { DateTime } from "effect";
 
 const FA_NAMESPACE = "http://crd.gov.pl/wzor/2025/06/25/13775/";
 
-const SYSTEM_INFO = "ksiega";
+const SYSTEM_INFO = "taxOS";
 
 const YES = "1";
 

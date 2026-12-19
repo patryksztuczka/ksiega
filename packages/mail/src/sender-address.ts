@@ -7,5 +7,5 @@ export interface SenderAddress {
 
 export const SenderAddressConfig = Config.all({
   fromEmail: Config.String("MAIL_FROM_EMAIL").pipe(Config.withDefault("noreply@ksiega.dev")),
-  fromName: Config.String("MAIL_FROM_NAME").pipe(Config.withDefault("ksiega")),
+  fromName: Config.String("MAIL_FROM_NAME").pipe(Config.withDefault("taxOS")),
 });

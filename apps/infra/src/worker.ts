@@ -66,7 +66,7 @@ const ApiProps = Effect.gen(function* () {
   const customDomain = yield* CustomDomain;
 
   const props = {
-    name: "ksiega",
+    name: "taxos",
     main: import.meta.url,
     compatibility: { flags: ["nodejs_compat"] },
     assets: {
