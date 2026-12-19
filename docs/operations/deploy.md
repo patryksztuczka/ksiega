@@ -25,16 +25,16 @@ MAIL_FROM_NAME=taxOS
 KSEF_ENCRYPTION_KEY=<output of: openssl rand -base64 32>
 ```
 
-| Variable              | What the deploy does with it                                                                                                                                                    |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `DATABASE_URL`        | Migrates this database, then gives it to Hyperdrive as the Worker's Postgres.                                                                                                   |
-| `AUTH_BASE_URL`       | Serves the Worker on this URL's hostname ([Custom domain](#custom-domain)) and builds the links in account mail from it.                                                        |
-| `MAIL_TRANSPORT`      | Picks the `Mailer` adapter. A deploy uses `cloudflare-email` ([Mail transport](#mail-transport)).                                                                               |
-| `MAIL_FROM_EMAIL`     | The sender of account mail. The deploy onboards its domain for sending. Without it the sender is `noreply@ksiega.dev`, and the deploy fails unless the account holds that zone. |
-| `MAIL_FROM_NAME`      | The name shown next to the sender address. Defaults to `ksiega`.                                                                                                                |
-| `KSEF_ENCRYPTION_KEY` | Encrypts stored KSeF tokens. Without it KSeF operations fail and the other screens keep working (accounting ADR 0003). Changing it makes the stored tokens unreadable.          |
+| Variable              | What the deploy does with it                                                                                                                                           |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `DATABASE_URL`        | Migrates this database, then gives it to Hyperdrive as the Worker's Postgres.                                                                                          |
+| `AUTH_BASE_URL`       | Serves the Worker on this URL's hostname ([Custom domain](#custom-domain)) and builds the links in account mail from it.                                               |
+| `MAIL_TRANSPORT`      | Picks the `Mailer` adapter. A deploy uses `cloudflare-email` ([Mail transport](#mail-transport)).                                                                      |
+| `MAIL_FROM_EMAIL`     | The sender of account mail. The deploy onboards its domain for sending.                                                                                                |
+| `MAIL_FROM_NAME`      | The name shown next to the sender address. Defaults to `ksiega`.                                                                                                       |
+| `KSEF_ENCRYPTION_KEY` | Encrypts stored KSeF tokens. Without it KSeF operations fail and the other screens keep working (accounting ADR 0003). Changing it makes the stored tokens unreadable. |
 
-In CI, set the same names as secrets instead. `APP_ENV=production pnpm env:check` fails while `DATABASE_URL`, `AUTH_BASE_URL` or `MAIL_TRANSPORT` is missing.
+In CI, set the same names as secrets instead. `APP_ENV=production pnpm env:check` fails while `DATABASE_URL`, `AUTH_BASE_URL`, `MAIL_TRANSPORT` or `MAIL_FROM_EMAIL` is missing.
 
 ## Custom domain
 
