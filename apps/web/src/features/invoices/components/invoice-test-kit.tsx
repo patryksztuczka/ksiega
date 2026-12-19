@@ -277,7 +277,7 @@ export const renderInvoices = ({
         }),
       suggestInvoiceNumber: (issueDate) =>
         Effect.succeed(
-          DocumentNumber.make(issueDate.startsWith("2026-12") ? "8/12/2026" : "1/01/2027"),
+          DocumentNumber.make(issueDate.startsWith("2020-01") ? "1/01/2020" : "8/12/2026"),
         ),
       saveInvoiceDraft: (id, content) =>
         Effect.sync(() => {

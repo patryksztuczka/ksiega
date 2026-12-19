@@ -10,6 +10,7 @@ import {
 } from "@ksiega/domain/accounting/invoice";
 import { CurrencyCode, ExchangeRateScaled, Grosze, IsoDate } from "@ksiega/domain/accounting/money";
 import { ForeignCurrencyBasis } from "@ksiega/domain/accounting/revenue-entry";
+import { formatTypedDate, localToday, shiftDays } from "@ksiega/ui/lib/calendar";
 import { screen, waitFor, within } from "@testing-library/react";
 import type { userEvent } from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vite-plus/test";
@@ -30,6 +31,10 @@ import {
   sendingInvoice,
   SENT_ID,
 } from "./invoice-test-kit.tsx";
+
+const today = localToday();
+
+const dueIn14Days = shiftDays(today, 14);
 
 const routes = [
   { path: "/faktury", element: <p>Lista faktur</p> },
@@ -58,7 +63,7 @@ describe("a new invoice", () => {
     expect(router.state.location.pathname).toMatch(/^\/faktury\/[0-9a-f-]{36}$/u);
     expect(router.state.location.search).toBe("?rok=2026");
     expect(screen.getByLabelText("Jednostka pozycji 1")).toHaveTextContent("godz.");
-    expect(screen.getByText("Do 28.12.2026, przelewem.")).toBeInTheDocument();
+    expect(screen.getByText(`Do ${formatTypedDate(dueIn14Days)}, przelewem.`)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Usuń wersję roboczą" })).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("link", { name: "Faktury" }));
@@ -81,8 +86,8 @@ describe("a new invoice", () => {
 
     expect(savedDrafts.at(-1)).toMatchObject({
       number: "8/12/2026",
-      issueDate: "2026-12-14",
-      paymentDueDate: "2026-12-28",
+      issueDate: today,
+      paymentDueDate: dueIn14Days,
       vatTreatment: "exempt",
       items: [{ name: "Konsultacje", quantity: 2500, unit: "godz.", unitPriceMinor: 20_000 }],
     });
@@ -244,16 +249,16 @@ describe("a draft", () => {
 
     await screen.findByText("8/12/2026");
     await user.clear(issueDate);
-    await user.type(issueDate, "02.01.2027");
+    await user.type(issueDate, "02.01.2020");
 
-    expect(await screen.findByRole("heading", { name: "Faktura 1/01/2027" })).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "Faktura 1/01/2020" })).toBeVisible();
 
     await savedStatus();
 
     expect(savedDrafts.map(({ number, issueDate: date }) => ({ number, date }))).toEqual([
       { number: "8/12/2026", date: null },
-      { number: null, date: "2027-01-02" },
-      { number: "1/01/2027", date: "2027-01-02" },
+      { number: null, date: "2020-01-02" },
+      { number: "1/01/2020", date: "2020-01-02" },
     ]);
 
     await user.click(screen.getByRole("button", { name: "Zmień numer" }));
@@ -574,7 +579,7 @@ describe("an invoice that KSeF accepted", () => {
     expect(screen.getByLabelText("Ilość")).toHaveValue("160");
     expect(screen.getByLabelText("Cena za godzinę")).toHaveValue("150,00");
     expect(screen.getByText("Pracownia Kodu sp. z o.o.")).toBeVisible();
-    expect(screen.getByLabelText("Data wystawienia")).toHaveValue("14.12.2026");
+    expect(screen.getByLabelText("Data wystawienia")).toHaveValue(formatTypedDate(today));
     expect(router.state.location.pathname).not.toBe(`/faktury/${SENT_ID}`);
     expect(savedDrafts).toEqual([]);
 
@@ -583,9 +588,9 @@ describe("an invoice that KSeF accepted", () => {
 
     expect(savedDrafts.at(-1)).toMatchObject({
       number: "8/12/2026",
-      issueDate: "2026-12-14",
-      saleDate: "2026-12-14",
-      paymentDueDate: "2026-12-28",
+      issueDate: today,
+      saleDate: today,
+      paymentDueDate: dueIn14Days,
       buyerId: BUYER_ID,
       buyer: { name: "Pracownia Kodu sp. z o.o." },
       vatTreatment: "exempt",
