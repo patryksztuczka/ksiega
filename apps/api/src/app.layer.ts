@@ -13,7 +13,7 @@ import { KsefHttpGateway, WebCryptoSecretCipher } from "@ksiega/ksef";
 import { CloudflareEmailMailer, MailpitMailer } from "@ksiega/mail";
 import type { CloudflareEmailBinding } from "@ksiega/mail";
 import { NbpHttpClient } from "@ksiega/nbp";
-import { Config, Effect, Layer } from "effect";
+import { Config, Effect, Layer, Option } from "effect";
 import { FetchHttpClient, HttpMiddleware, HttpRouter, HttpServerRequest } from "effect/http";
 import type { SqlClient } from "effect/sql";
 
@@ -57,6 +57,14 @@ const MailerLayer = Layer.unwrap(
       })[transport],
   ),
 );
+
+export const MailSendingDomain = Effect.gen(function* () {
+  const transport = yield* MailTransport;
+
+  return transport === "cloudflare-email"
+    ? Option.some(yield* CloudflareEmailMailer.sendingDomainConfig)
+    : Option.none();
+});
 
 export const AuthLayer = <E, R, DE, DR, BE, BR>(
   auth: Layer.Layer<Auth, E, R>,
