@@ -7,7 +7,7 @@ import { layerWorkerLoader } from "@ksiega/capability/code-mode";
 import type { WorkerLoaderBinding } from "@ksiega/capability/code-mode";
 import * as Alchemy from "alchemy";
 import * as Http from "alchemy/Http";
-import { Config, Effect, Layer, Redacted } from "effect";
+import { Config, Effect, Layer, Option, Redacted } from "effect";
 
 const CODE_SANDBOX = "CODE_SANDBOX";
 
@@ -53,9 +53,19 @@ const WorkerAuthLayer = Layer.unwrap(
   ),
 );
 
-export default class Api extends Cloudflare.Worker<Api>()(
-  "Api",
-  Effect.map(Config.Port("DEV_API_PORT").pipe(Config.withDefault(1337)), (port) => ({
+const CustomDomain = Effect.gen(function* () {
+  if (yield* Alchemy.ALCHEMY_DEV) return Option.none();
+
+  const baseUrl = yield* Config.URL("AUTH_BASE_URL").pipe(Config.option);
+
+  return Option.map(baseUrl, (url) => url.hostname);
+});
+
+const ApiProps = Effect.gen(function* () {
+  const port = yield* Config.Port("DEV_API_PORT").pipe(Config.withDefault(1337));
+  const customDomain = yield* CustomDomain;
+
+  const props = {
     name: "ksiega",
     main: import.meta.url,
     compatibility: { flags: ["nodejs_compat"] },
@@ -65,7 +75,17 @@ export default class Api extends Cloudflare.Worker<Api>()(
       runWorkerFirst: ["/api/*", "/.well-known/*"],
     },
     dev: { port, strictPort: true },
-  })),
+  } satisfies Cloudflare.WorkerProps;
+
+  return Option.match(customDomain, {
+    onNone: () => props,
+    onSome: (domain) => ({ ...props, domain, workersDev: false }) satisfies Cloudflare.WorkerProps,
+  });
+});
+
+export default class Api extends Cloudflare.Worker<Api>()(
+  "Api",
+  ApiProps,
   Effect.gen(function* () {
     const hyperdrive = yield* Cloudflare.Hyperdrive.Connect(Database);
 
