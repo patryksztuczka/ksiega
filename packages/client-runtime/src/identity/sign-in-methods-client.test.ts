@@ -31,7 +31,7 @@ describe("SignInMethodsRpcClientLayer", () => {
 
             yield* Ref.update(calls, (seen) => [...seen, { url: url.href, tag: envelope.tag }]);
 
-            const body = `{"_tag":"Exit","requestId":${JSON.stringify(envelope.id)},"exit":{"_tag":"Success","value":{"emailVerificationRequired":true,"socialProviders":["github"]}}}\n`;
+            const body = `{"_tag":"Exit","requestId":${JSON.stringify(envelope.id)},"exit":{"_tag":"Success","value":{"socialProviders":["github"]}}}\n`;
 
             return HttpClientResponse.fromWeb(
               request,

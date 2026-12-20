@@ -22,9 +22,7 @@ const CONTENT_TYPES = {
 
 const SIGNED_OUT_API = new Map([["/api/auth/get-session", null]]);
 
-const SIGNED_OUT_RPC = new Map([
-  ["signInMethods", { emailVerificationRequired: true, socialProviders: ["github", "google"] }],
-]);
+const SIGNED_OUT_RPC = new Map([["signInMethods", { socialProviders: ["github", "google"] }]]);
 
 const PAGES = [
   { path: "/", element: 'input[type="email"]', landsOn: "/sign-in?redirectTo=%2Fpulpit" },

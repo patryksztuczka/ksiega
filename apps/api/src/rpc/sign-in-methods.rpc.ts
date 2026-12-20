@@ -6,7 +6,6 @@ import { Effect, Layer } from "effect";
 export const SignInMethodsRpcLayer = Layer.unwrap(
   SocialSignIn.use((social) => {
     const methods = new SignInMethods({
-      emailVerificationRequired: true,
       socialProviders: enabledProviders(social),
     });
 

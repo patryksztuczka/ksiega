@@ -44,9 +44,7 @@ const clientsFor = (
     Layer.succeed(
       SignInMethodsClient,
       SignInMethodsClient.of({
-        list: Effect.succeed(
-          new SignInMethods({ emailVerificationRequired: true, socialProviders: [...providers] }),
-        ),
+        list: Effect.succeed(new SignInMethods({ socialProviders: [...providers] })),
       }),
     ),
     Layer.mock(AccountingClient, {}),

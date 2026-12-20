@@ -100,7 +100,6 @@ describe("RpcLayer", () => {
       const methods = yield* client.signInMethods();
 
       assert.deepStrictEqual(health, { status: "ok" });
-      assert.strictEqual(methods.emailVerificationRequired, true);
       assert.deepStrictEqual(methods.socialProviders, ["github"]);
       assert.deepStrictEqual(logged, []);
     }),
