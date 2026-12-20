@@ -4,6 +4,7 @@ import { Mailer, signInCode } from "@ksiega/core/mail";
 import type { MailerApi } from "@ksiega/core/mail";
 import { User, UserId } from "@ksiega/domain/identity/user";
 import { RuntimeContext } from "alchemy";
+import { APIError, createAuthMiddleware } from "better-auth/api";
 import { getDpopJktFromPayload, verifyJwsAccessToken } from "better-auth/oauth2";
 import { emailOTP, jwt } from "better-auth/plugins";
 import { Config, Context, Effect, Layer, Option, Redacted, Schema } from "effect";
@@ -32,6 +33,11 @@ const providerOptions = (credentials: Option.Option<OAuthCredentials>) =>
 const SIGN_IN_CODE_MINUTES = 10;
 
 const CLIENT_ADDRESS_HEADERS = ["cf-connecting-ip", "x-forwarded-for"];
+
+const SIGN_IN_CODE_NOT_SENT = {
+  code: "SIGN_IN_CODE_NOT_SENT",
+  message: "The sign-in code could not be sent to this address",
+};
 
 const PASSWORD_PATHS = [
   "/change-password",
@@ -84,9 +90,10 @@ const makeAuth = Effect.fnUntraced(function* () {
   const social = yield* SocialSignIn;
   const mailer: MailerApi = yield* Mailer;
   const context = yield* Effect.context<never>();
+  const deliveries = new WeakMap<Request, Promise<boolean>>();
 
-  const sendSignInCode = (email: string, code: string) => {
-    const sending = mailer
+  const sendSignInCode = (email: string, code: string) =>
+    mailer
       .send({
         to: { email, name: "" },
         ...signInCode({ code, validMinutes: SIGN_IN_CODE_MINUTES }),
@@ -95,17 +102,30 @@ const makeAuth = Effect.fnUntraced(function* () {
         Effect.tapError((error) =>
           Effect.logError("account mail failed").pipe(Effect.annotateLogs("reason", error.reason)),
         ),
+        Effect.isSuccess,
       );
-
-    // BRIDGE: better-auth runs the Promise from its mail callback as a background task of the request
-    return Effect.runPromiseWith(context)(sending);
-  };
 
   const signInWithCode = emailOTP({
     expiresIn: SIGN_IN_CODE_MINUTES * 60,
     storeOTP: "hashed",
-    sendVerificationOTP: ({ email, otp, type }) =>
-      type === "sign-in" ? sendSignInCode(email, otp) : Promise.resolve(),
+    sendVerificationOTP: async ({ email, otp, type }, endpoint) => {
+      if (type !== "sign-in") return;
+
+      // BRIDGE: better-auth takes a Promise from its mail callback and answers without waiting for it
+      const delivery = Effect.runPromiseWith(context)(sendSignInCode(email, otp));
+
+      if (endpoint?.request !== undefined) deliveries.set(endpoint.request, delivery);
+
+      await delivery;
+    },
+  });
+
+  const refuseUndeliveredCode = createAuthMiddleware(async (endpoint) => {
+    const delivery = endpoint.request === undefined ? undefined : deliveries.get(endpoint.request);
+
+    if (delivery !== undefined && !(await delivery)) {
+      throw APIError.from("SERVICE_UNAVAILABLE", SIGN_IN_CODE_NOT_SENT);
+    }
   });
 
   const mcpResource = Option.map(baseURL, (origin) => new URL(MCP_PATH, origin).href);
@@ -116,6 +136,7 @@ const makeAuth = Effect.fnUntraced(function* () {
     trustedOrigins: trustedOriginsFrom(trustedOrigins),
     disabledPaths: ["/token", ...PASSWORD_PATHS],
     advanced: { ipAddress: { ipAddressHeaders: CLIENT_ADDRESS_HEADERS } },
+    hooks: { after: refuseUndeliveredCode },
     plugins: [
       signInWithCode,
       ...Option.match(mcpResource, { onNone: () => [], onSome: mcpPlugins }),

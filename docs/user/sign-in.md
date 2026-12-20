@@ -20,6 +20,8 @@ Po zalogowaniu wracasz na stronę, którą chciałeś otworzyć, albo do ewidenc
 - Po trzech błędnych próbach kod przestaje działać. Wybierz **Wyślij ponownie**.
 - **Wyślij ponownie** pojawia się po 30 sekundach. Nowy kod zastępuje poprzedni, więc wpisz ten z najnowszej wiadomości.
 - Nie widzisz wiadomości? Sprawdź folder spam. Jeśli w adresie jest literówka, wybierz **Zmień adres**.
+- Komunikat „Nie udało się wysłać kodu na ten adres” oznacza, że wiadomość nie wyszła. Sprawdź adres i spróbuj ponownie.
+- Po kilku prośbach o kod z rzędu aplikacja każe odczekać minutę.
 
 ## Logowałeś się wcześniej hasłem
 

@@ -25,6 +25,7 @@
   "auth_code_invalid": "Ten kod jest nieprawidłowy. Wpisz go jeszcze raz.",
   "auth_code_expired": "Ten kod stracił ważność. Wyślij nowy kod.",
   "auth_code_too_many_attempts": "Za dużo błędnych prób. Wyślij nowy kod i spróbuj ponownie.",
+  "auth_code_not_sent": "Nie udało się wysłać kodu na ten adres. Sprawdź, czy jest poprawny, i spróbuj ponownie.",
   "auth_too_many_requests": "Za dużo prób w krótkim czasie. Odczekaj minutę i spróbuj ponownie.",
   "auth_no_mail_hint": "Nie widzisz wiadomości? Sprawdź folder spam.",
   "auth_resend": "Wyślij ponownie",

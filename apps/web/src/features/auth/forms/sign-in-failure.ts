@@ -10,6 +10,7 @@ type SignInFailureKind =
   | "expiredCode"
   | "tooManyAttempts"
   | "tooManyRequests"
+  | "codeNotSent"
   | "mcpRequestExpired"
   | "other";
 
@@ -24,6 +25,7 @@ const FIELD_FAILURES = new Map<string, { kind: SignInFailureKind; message: () =>
   ["INVALID_OTP", { kind: "invalidCode", message: m.auth_code_invalid }],
   ["OTP_EXPIRED", { kind: "expiredCode", message: m.auth_code_expired }],
   ["TOO_MANY_ATTEMPTS", { kind: "tooManyAttempts", message: m.auth_code_too_many_attempts }],
+  ["SIGN_IN_CODE_NOT_SENT", { kind: "codeNotSent", message: m.auth_code_not_sent }],
 ]);
 
 export const signInFailure = (failure: AuthFailure, forMcpClient: boolean): SignInFailure => {

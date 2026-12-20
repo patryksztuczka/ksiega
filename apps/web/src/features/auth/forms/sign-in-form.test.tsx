@@ -84,6 +84,25 @@ describe("SignInPage, the email step", () => {
     expect(screen.getByLabelText("E-mail")).toBeInTheDocument();
   });
 
+  it("says the code could not be sent and stays on the address", async () => {
+    const gateway = fakeAuthGateway({
+      sendSignInCode: () => Promise.resolve(refusedWith(503, "SIGN_IN_CODE_NOT_SENT")),
+    });
+
+    renderAuthPage(<SignInPage />, { path: "/sign-in", gateway });
+
+    await userEvent.type(screen.getByLabelText("E-mail"), "ana@example.com");
+    await userEvent.click(screen.getByRole("button", { name: "Wyślij kod" }));
+
+    expect(
+      await screen.findByText(
+        "Nie udało się wysłać kodu na ten adres. Sprawdź, czy jest poprawny, i spróbuj ponownie.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText("E-mail")).toHaveValue("ana@example.com");
+    expect(screen.queryByLabelText("Kod z wiadomości")).not.toBeInTheDocument();
+  });
+
   it("explains an expired request from an MCP client", async () => {
     const gateway = fakeAuthGateway({
       sendSignInCode: () => Promise.resolve(refusedWith(400, "invalid_signature")),

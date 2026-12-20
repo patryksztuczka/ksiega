@@ -57,7 +57,7 @@ Who can receive the mail depends on the account's Workers plan ([pricing](https:
 - On Workers Free, Cloudflare delivers only to destination addresses verified in the account. Verify a person's address there before their first Sign-in, or they never get the Sign-in code.
 - Any other recipient needs Workers Paid, which includes 3,000 messages a month and charges $0.35 per 1,000 after that.
 
-The sign-in screen says the code was sent even when the send fails, because the mail goes out after the api answers. When a send fails, the Worker logs `account mail failed` with the recipient and a reason that starts with Cloudflare's code: `E_RECIPIENT_PLAN_RESTRICTED` for an unverified recipient on the Free plan, `E_SENDER_DOMAIN_NOT_AVAILABLE` for a domain that is not available for sending, `E_SENDER_NOT_VERIFIED` for a sender address that is not allowed. Cloudflare's [Workers API page](https://developers.cloudflare.com/email-service/api/send-emails/workers-api/) lists every code.
+When a send fails, the sign-in screen says the code could not be sent, and the Worker logs `account mail failed` with a reason that starts with Cloudflare's code: `E_RECIPIENT_PLAN_RESTRICTED` for an unverified recipient on the Free plan, `E_SENDER_DOMAIN_NOT_AVAILABLE` for a domain that is not available for sending, `E_SENDER_NOT_VERIFIED` for a sender address that is not allowed. Cloudflare's [Workers API page](https://developers.cloudflare.com/email-service/api/send-emails/workers-api/) lists every code.
 
 ## Stack state
 
