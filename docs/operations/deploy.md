@@ -29,7 +29,7 @@ MCP_CODE_MODE=off
 | Variable              | What the deploy does with it                                                                                                                                           |
 | --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `DATABASE_URL`        | Migrates this database, then gives it to Hyperdrive as the Worker's Postgres.                                                                                          |
-| `AUTH_BASE_URL`       | Serves the Worker on this URL's hostname ([Custom domain](#custom-domain)) and builds the links in account mail from it.                                               |
+| `AUTH_BASE_URL`       | Serves the Worker on this URL's hostname ([Custom domain](#custom-domain)) and gives sign-in and MCP clients the app's origin.                                         |
 | `MAIL_TRANSPORT`      | Picks the `Mailer` adapter. A deploy uses `cloudflare-email` ([Mail transport](#mail-transport)).                                                                      |
 | `MAIL_FROM_EMAIL`     | The sender of account mail. The deploy onboards its domain for sending.                                                                                                |
 | `MAIL_FROM_NAME`      | The name shown next to the sender address. Defaults to `taxOS`.                                                                                                        |
@@ -42,11 +42,11 @@ In CI, set the same names as secrets instead. `APP_ENV=production pnpm env:check
 
 Outside `pnpm dev`, the deploy attaches the hostname of `AUTH_BASE_URL` to the Worker as a Cloudflare custom domain and turns its `workers.dev` address off, so the app has one origin. Cloudflare creates the DNS record and the certificate. The hostname's zone, `lastlab.win` for production, must already be in the Cloudflare account.
 
-A stage deployed without `AUTH_BASE_URL` stays on its `workers.dev` address. `pnpm run deploy` rejects that, because auth links would have no stable origin.
+A stage deployed without `AUTH_BASE_URL` stays on its `workers.dev` address. `pnpm run deploy` rejects that, because sign-in and MCP clients would have no stable origin.
 
 ## Mail transport
 
-Sign-up sends a confirmation link and a forgotten password sends a reset link, so the api refuses to start without `MAIL_TRANSPORT` (root ADR 0006). With `cloudflare-email`, `packages/mail/src/cloudflare-email.ts` sends through [Cloudflare Email Service](https://developers.cloudflare.com/email-service/) over a `send_email` binding on the Worker, named `Email`, that allows one sender: `MAIL_FROM_EMAIL`. This is the adapter root ADR 0016 lists as planned. `pnpm dev` keeps `MAIL_TRANSPORT=mailpit` and gets no binding.
+Every Sign-in by email sends a Sign-in code (Identity ADR 0003), so the api refuses to start without `MAIL_TRANSPORT` (root ADR 0006). With `cloudflare-email`, `packages/mail/src/cloudflare-email.ts` sends through [Cloudflare Email Service](https://developers.cloudflare.com/email-service/) over a `send_email` binding on the Worker, named `Email`, that allows one sender: `MAIL_FROM_EMAIL`. This is the adapter root ADR 0016 lists as planned. `pnpm dev` keeps `MAIL_TRANSPORT=mailpit` and gets no binding.
 
 Cloudflare sends only from a domain onboarded to Email Service. Outside `pnpm dev`, the deploy registers the domain part of `MAIL_FROM_EMAIL` as a sending subdomain in the zone that contains it, and Cloudflare adds the DKIM, SPF and return-path records under that name. Keep the sender on a subdomain, as `noreply@taxos.lastlab.win` is. The apex `lastlab.win` receives mail through Email Routing, and a sender address directly on it would make the deploy onboard the apex.
 
@@ -54,10 +54,10 @@ If the subdomain already exists in the zone, the deploy refuses to take it over.
 
 Who can receive the mail depends on the account's Workers plan ([pricing](https://developers.cloudflare.com/email-service/platform/pricing/)):
 
-- On Workers Free, Cloudflare delivers only to destination addresses verified in the account. Verify a person's address there before they sign up, or they never get the confirmation link.
+- On Workers Free, Cloudflare delivers only to destination addresses verified in the account. Verify a person's address there before their first Sign-in, or they never get the Sign-in code.
 - Any other recipient needs Workers Paid, which includes 3,000 messages a month and charges $0.35 per 1,000 after that.
 
-When a send fails, the Worker logs `account mail failed` with the recipient and a reason that starts with Cloudflare's code: `E_RECIPIENT_PLAN_RESTRICTED` for an unverified recipient on the Free plan, `E_SENDER_DOMAIN_NOT_AVAILABLE` for a domain that is not available for sending, `E_SENDER_NOT_VERIFIED` for a sender address that is not allowed. Cloudflare's [Workers API page](https://developers.cloudflare.com/email-service/api/send-emails/workers-api/) lists every code.
+When a send fails, the sign-in screen says the code could not be sent, and the Worker logs `account mail failed` with a reason that starts with Cloudflare's code: `E_RECIPIENT_PLAN_RESTRICTED` for an unverified recipient on the Free plan, `E_SENDER_DOMAIN_NOT_AVAILABLE` for a domain that is not available for sending, `E_SENDER_NOT_VERIFIED` for a sender address that is not allowed. Cloudflare's [Workers API page](https://developers.cloudflare.com/email-service/api/send-emails/workers-api/) lists every code.
 
 ## Stack state
 

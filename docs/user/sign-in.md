@@ -1,33 +1,34 @@
-# Signing in
+# Logowanie
 
-You need an account to access your records in taxOS. Sign in with an email and a password, or with GitHub or Google when configured.
+Do taxOS logujesz się adresem e-mail i jednorazowym kodem, który wysyłamy na ten adres. Nie ma hasła, więc nie musisz niczego pamiętać ani resetować.
 
-## Create an account
+## Zaloguj się
 
-1. Open **Create an account**.
-2. Enter your name, your email and a password of at least 8 characters.
-3. Open the link we send you. It confirms your email and signs you in.
+1. Na stronie logowania wpisz swój adres e-mail i wybierz **Wyślij kod**.
+2. Otwórz wiadomość od taxOS. Kod ma 6 cyfr i jest też w temacie wiadomości.
+3. Wpisz kod albo go wklej. Po szóstej cyfrze aplikacja loguje Cię sama.
 
-The link works for 24 hours. If it expired, open it anyway: the page lets you ask for a new one. Nothing in your inbox? Check the spam folder, or use **Send the link again**.
+Konta nie zakładasz osobno. Powstaje przy pierwszym logowaniu nowym adresem.
 
-## Sign in
+Po zalogowaniu wracasz na stronę, którą chciałeś otworzyć, albo do ewidencji.
 
-Enter the email and password you signed up with. If you have not confirmed your email yet, sign-in stops and we send you a new link.
+**Kontynuuj przez GitHub** i **Kontynuuj przez Google** widać tylko wtedy, gdy aplikacja jest do nich podłączona.
 
-After you sign in, the app takes you back to the page you tried to open, or to your todos.
+## Kod nie działa albo nie doszedł
 
-**Continue with GitHub** and **Continue with Google** appear only when the app is set up for them.
+- Kod jest ważny 10 minut i działa tylko raz.
+- Po trzech błędnych próbach kod przestaje działać. Wybierz **Wyślij ponownie**.
+- **Wyślij ponownie** pojawia się po 30 sekundach. Nowy kod zastępuje poprzedni, więc wpisz ten z najnowszej wiadomości.
+- Nie widzisz wiadomości? Sprawdź folder spam. Jeśli w adresie jest literówka, wybierz **Zmień adres**.
+- Komunikat „Nie udało się wysłać kodu na ten adres” oznacza, że wiadomość nie wyszła. Sprawdź adres i spróbuj ponownie.
+- Po kilku prośbach o kod z rzędu aplikacja każe odczekać minutę.
 
-## Forgot your password
+## Logowałeś się wcześniej hasłem
 
-1. Choose **Forgot password?** on the sign-in page.
-2. Enter your email. If an account exists for it, we send a link.
-3. Open the link and enter a new password twice.
+Zaloguj się tym samym adresem e-mail. Konto i dane zostają, a hasło nie jest już potrzebne.
 
-The link works for one hour and only once. Your old password keeps working until you save the new one.
+## Wyloguj się
 
-## Sign out
+Otwórz menu konta i wybierz **Wyloguj**.
 
-Choose **Sign out** at the top of any page.
-
-A sign-in does not last forever. When it ends, the app asks you to sign in again and then returns you to the page you were on.
+Logowanie nie trwa bez końca. Gdy sesja wygaśnie, aplikacja poprosi o ponowne logowanie i wróci na stronę, na której byłeś.

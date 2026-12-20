@@ -4,7 +4,7 @@ Find what you need by who you are.
 
 ## I use ksiega
 
-- [Signing in](user/sign-in.md)
+- [Signing in with email and a code](user/sign-in.md)
 - [Accounting (ewidencja, ryczałt, ZUS, KSeF, JPK_EWP)](user/accounting.md)
 - [Connecting an AI assistant](user/ai-assistants.md)
 

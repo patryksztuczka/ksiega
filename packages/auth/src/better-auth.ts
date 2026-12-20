@@ -1,11 +1,12 @@
 import { BetterAuth } from "@alchemy.run/better-auth";
 import { mcp } from "@better-auth/mcp";
-import { confirmEmail, Mailer, resetPassword } from "@ksiega/core/mail";
+import { Mailer, signInCode } from "@ksiega/core/mail";
 import type { MailerApi } from "@ksiega/core/mail";
 import { User, UserId } from "@ksiega/domain/identity/user";
 import { RuntimeContext } from "alchemy";
+import { APIError, createAuthMiddleware } from "better-auth/api";
 import { getDpopJktFromPayload, verifyJwsAccessToken } from "better-auth/oauth2";
-import { jwt } from "better-auth/plugins";
+import { emailOTP, jwt } from "better-auth/plugins";
 import { Config, Context, Effect, Layer, Option, Redacted, Schema } from "effect";
 import type { Headers } from "effect/http";
 
@@ -19,13 +20,6 @@ import type { AccessTokenError } from "./access-token.errors.ts";
 import { SocialSignIn } from "./social-sign-in.ts";
 import type { OAuthCredentials } from "./social-sign-in.ts";
 
-interface AccountMailUser {
-  readonly name: string;
-  readonly email: string;
-}
-
-type AccountMailTemplate = typeof confirmEmail;
-
 const providerOptions = (credentials: Option.Option<OAuthCredentials>) =>
   Option.match(credentials, {
     onNone: () => ({ enabled: false, clientId: "", clientSecret: "" }),
@@ -36,9 +30,23 @@ const providerOptions = (credentials: Option.Option<OAuthCredentials>) =>
     }),
   });
 
-const VERIFICATION_LINK_SECONDS = 24 * 60 * 60;
+const SIGN_IN_CODE_MINUTES = 10;
 
-const RESET_LINK_SECONDS = 60 * 60;
+const CLIENT_ADDRESS_HEADERS = ["cf-connecting-ip", "x-forwarded-for"];
+
+const SIGN_IN_CODE_NOT_SENT = {
+  code: "SIGN_IN_CODE_NOT_SENT",
+  message: "The sign-in code could not be sent to this address",
+};
+
+const PASSWORD_PATHS = [
+  "/change-password",
+  "/request-password-reset",
+  "/reset-password",
+  "/email-otp/request-password-reset",
+  "/email-otp/reset-password",
+  "/forget-password/email-otp",
+];
 
 const trustedOriginsFrom = (value: string) =>
   value
@@ -79,29 +87,47 @@ export interface McpResourceServerApi {
 const makeAuth = Effect.fnUntraced(function* () {
   const baseURL = yield* Config.String("AUTH_BASE_URL").pipe(Config.option);
   const trustedOrigins = yield* Config.String("AUTH_TRUSTED_ORIGINS").pipe(Config.withDefault(""));
+  const environment = yield* Config.String("APP_ENV").pipe(Config.withDefault("development"));
   const social = yield* SocialSignIn;
   const mailer: MailerApi = yield* Mailer;
   const context = yield* Effect.context<never>();
+  const deliveries = new WeakMap<Request, Promise<boolean>>();
 
-  const deliver = (template: AccountMailTemplate, user: AccountMailUser, url: string) => {
-    const mail = template({
-      name: user.name,
-      email: user.email,
-      url,
-      appUrl: new URL(url).origin,
-    });
-
-    const sending = mailer
-      .send({ to: { email: user.email, name: user.name }, ...mail })
+  const sendSignInCode = (email: string, code: string) =>
+    mailer
+      .send({
+        to: { email, name: "" },
+        ...signInCode({ code, validMinutes: SIGN_IN_CODE_MINUTES }),
+      })
       .pipe(
         Effect.tapError((error) =>
           Effect.logError("account mail failed").pipe(Effect.annotateLogs("reason", error.reason)),
         ),
+        Effect.isSuccess,
       );
 
-    // BRIDGE: better-auth awaits a Promise from its mail callbacks before it answers the request
-    return Effect.runPromiseWith(context)(sending);
-  };
+  const signInWithCode = emailOTP({
+    expiresIn: SIGN_IN_CODE_MINUTES * 60,
+    storeOTP: "hashed",
+    sendVerificationOTP: async ({ email, otp, type }, endpoint) => {
+      if (type !== "sign-in") return;
+
+      // BRIDGE: better-auth takes a Promise from its mail callback and answers without waiting for it
+      const delivery = Effect.runPromiseWith(context)(sendSignInCode(email, otp));
+
+      if (endpoint?.request !== undefined) deliveries.set(endpoint.request, delivery);
+
+      await delivery;
+    },
+  });
+
+  const refuseUndeliveredCode = createAuthMiddleware(async (endpoint) => {
+    const delivery = endpoint.request === undefined ? undefined : deliveries.get(endpoint.request);
+
+    if (delivery !== undefined && !(await delivery)) {
+      throw APIError.from("SERVICE_UNAVAILABLE", SIGN_IN_CODE_NOT_SENT);
+    }
+  });
 
   const mcpResource = Option.map(baseURL, (origin) => new URL(MCP_PATH, origin).href);
 
@@ -109,25 +135,18 @@ const makeAuth = Effect.fnUntraced(function* () {
     basePath: "/api/auth",
     baseURL: Option.getOrUndefined(baseURL),
     trustedOrigins: trustedOriginsFrom(trustedOrigins),
-    disabledPaths: ["/token"],
-    plugins: Option.match(mcpResource, { onNone: () => [], onSome: mcpPlugins }),
+    disabledPaths: ["/token", ...PASSWORD_PATHS],
+    advanced: { ipAddress: { ipAddressHeaders: CLIENT_ADDRESS_HEADERS } },
+    rateLimit: { enabled: environment === "production" },
+    hooks: { after: refuseUndeliveredCode },
+    plugins: [
+      signInWithCode,
+      ...Option.match(mcpResource, { onNone: () => [], onSome: mcpPlugins }),
+    ],
     user: { modelName: "users" },
     session: { modelName: "sessions" },
     account: { modelName: "accounts" },
     verification: { modelName: "verifications" },
-    emailAndPassword: {
-      enabled: true,
-      requireEmailVerification: true,
-      resetPasswordTokenExpiresIn: RESET_LINK_SECONDS,
-      sendResetPassword: ({ user, url }) => deliver(resetPassword, user, url),
-    },
-    emailVerification: {
-      sendOnSignUp: true,
-      sendOnSignIn: true,
-      autoSignInAfterVerification: true,
-      expiresIn: VERIFICATION_LINK_SECONDS,
-      sendVerificationEmail: ({ user, url }) => deliver(confirmEmail, user, url),
-    },
     socialProviders: {
       github: providerOptions(social.github),
       google: providerOptions(social.google),

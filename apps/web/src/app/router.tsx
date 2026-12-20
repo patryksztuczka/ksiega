@@ -10,15 +10,10 @@ import {
   TaxpayerProfilePage,
 } from "../features/accounting/index.ts";
 import {
-  CheckEmailPage,
   ConsentPage,
-  EmailVerifiedPage,
-  ForgotPasswordPage,
   redirectSignedIn,
   requireSession,
-  ResetPasswordPage,
   SignInPage,
-  SignUpPage,
 } from "../features/auth/index.ts";
 import {
   InvoiceListPage,
@@ -62,11 +57,6 @@ export const routes: Array<RouteObject> = [
         children: [
           { index: true, loader: () => redirect("/pulpit") },
           { path: "sign-in", loader: redirectSignedIn, element: <SignInPage /> },
-          { path: "sign-up", loader: redirectSignedIn, element: <SignUpPage /> },
-          { path: "check-email", element: <CheckEmailPage /> },
-          { path: "email-verified", element: <EmailVerifiedPage /> },
-          { path: "forgot-password", element: <ForgotPasswordPage /> },
-          { path: "reset-password", element: <ResetPasswordPage /> },
           { middleware: [requireSession], element: <SignedInLayout />, children: privateRoutes },
           { path: "*", element: <NotFoundPage /> },
         ],

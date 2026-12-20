@@ -24,12 +24,9 @@ const stay = (): Promise<RedirectOutcome> => Promise.resolve({ ok: true, url: un
 
 export const fakeAuthGateway = (overrides: Partial<AuthGateway> = {}): AuthGateway => ({
   isSignedIn: () => Promise.resolve(false),
-  signInEmail: stay,
-  signUpEmail: ok,
+  sendSignInCode: ok,
+  signInWithCode: stay,
   signInSocial: stay,
-  sendVerificationEmail: ok,
-  requestPasswordReset: ok,
-  resetPassword: ok,
   answerConsent: stay,
   followRedirect: () => undefined,
   ...overrides,
@@ -47,9 +44,7 @@ const clientsFor = (
     Layer.succeed(
       SignInMethodsClient,
       SignInMethodsClient.of({
-        list: Effect.succeed(
-          new SignInMethods({ emailVerificationRequired: true, socialProviders: [...providers] }),
-        ),
+        list: Effect.succeed(new SignInMethods({ socialProviders: [...providers] })),
       }),
     ),
     Layer.mock(AccountingClient, {}),

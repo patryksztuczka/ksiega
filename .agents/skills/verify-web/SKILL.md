@@ -35,10 +35,10 @@ pnpm dev    # runs until stopped, so start it as a background task
 pnpm dev:doctor
 ```
 
-It checks the launcher and its children, Postgres, that every file in `packages/database/migrations` is applied, `/api/health` on the api and through the web proxy, the HTML shell, the demo user, and an authenticated `GET /api/todos`. It creates the demo user when it is missing:
+It checks the launcher and its children, Postgres, that every file in `packages/database/migrations` is applied, `/api/health` on the api and through the web proxy, the HTML shell, the demo user, and an authenticated `GET /api/todos`. It signs the demo user `demo@example.com` in with a code it reads from Mailpit, which also creates the user when it is missing. There is no password. To sign in yourself, ask for a code on `/sign-in` and print it:
 
-```
-demo@example.com / demo12345
+```sh
+pnpm -s dev:code demo@example.com
 ```
 
 Every line must say `OK`. A `FAIL` names the log to read. Fix the environment before you touch the browser, or you will debug the wrong thing.
@@ -47,7 +47,7 @@ Every line must say `OK`. A `FAIL` names the log to read. Fix the environment be
 
 Open the feature file for what you changed and follow its "Drive" steps:
 
-- [features/auth.md](features/auth.md): sign up, sign in, sign out, redirects
+- [features/auth.md](features/auth.md): sign in with a code from the mail, sign out, redirects
 - [features/errors.md](features/errors.md): missing URLs, render crashes and recovery
 - [features/todos.md](features/todos.md): list, add, toggle, remove, HTTP and RPC transports
 
@@ -65,10 +65,12 @@ pnpm -s browser open "$WEB/sign-in"
 pnpm -s browser record start "$EVIDENCE/sign-in.mp4" --cursor
 pnpm -s browser snapshot -i
 pnpm -s browser fill @e1 "demo@example.com"
-pnpm -s browser fill @e2 "demo12345"
-pnpm -s browser click @e3
-pnpm -s browser wait --url "**/todos"
-pnpm -s browser screenshot "$EVIDENCE/todos.png"
+pnpm -s browser click @e2
+pnpm -s browser wait --text "Wpisz kod"
+pnpm -s browser snapshot -i
+pnpm -s browser fill @e1 "$(pnpm -s dev:code demo@example.com)"
+pnpm -s browser wait --url "**/ewidencja**"
+pnpm -s browser screenshot "$EVIDENCE/ewidencja.png"
 pnpm -s browser record stop
 pnpm -s browser errors
 pnpm -s browser console

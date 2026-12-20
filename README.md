@@ -27,7 +27,7 @@ pnpm install
 pnpm dev
 ```
 
-`pnpm dev` starts local Postgres and Mailpit in Docker, runs migrations, starts the Worker locally via `alchemy dev`, and serves the web app with `vp dev`. Run `pnpm dev:doctor` in a second terminal to verify the stack and create the demo user `demo@example.com` / `demo12345`. [Local development](docs/operations/development.md) covers prerequisites, ports, mail, environment variables and social sign-in.
+`pnpm dev` starts local Postgres and Mailpit in Docker, runs migrations, starts the Worker locally via `alchemy dev`, and serves the web app with `vp dev`. Run `pnpm dev:doctor` in a second terminal to verify the stack and sign the demo user `demo@example.com` in. There is no password: `pnpm dev:code <email>` prints the Sign-in code from Mailpit. [Local development](docs/operations/development.md) covers prerequisites, ports, mail, environment variables and social sign-in.
 
 ## Deploy
 

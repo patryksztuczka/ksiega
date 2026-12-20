@@ -7,10 +7,10 @@ You need Node 26.13.0 (`.node-version`), pnpm 11.28.9 and Docker.
 ```sh
 pnpm install     # also installs the Git hooks
 pnpm dev         # Postgres and Mailpit in Docker, migrations, the api Worker via alchemy dev, the web app via vp dev
-pnpm dev:doctor  # in a second terminal: checks the stack and creates and verifies demo@example.com / demo12345
+pnpm dev:doctor  # in a second terminal: checks the stack and signs demo@example.com in with a code from Mailpit
 ```
 
-`pnpm dev` prints the URLs. Open the web URL, sign in as the demo user and add a todo. The migration script in `packages/database/src/migrate.ts` (`pnpm db:migrate`) applies `packages/database/migrations/` to the local database on every start.
+`pnpm dev` prints the URLs. Open the web URL and ask for a code for `demo@example.com`, or any other address. `pnpm dev:code <email>` prints the newest Sign-in code this checkout's Mailpit holds for it. There is no password. The migration script in `packages/database/src/migrate.ts` (`pnpm db:migrate`) applies `packages/database/migrations/` to the local database on every start.
 
 Ports come from a hash of the checkout path, so two worktrees can run `pnpm dev` at once. Each checkout gets its own Compose project, database and Mailpit inbox. [AGENTS.md](../../AGENTS.md#commands) lists where the state and logs live and the variables that override the ports.
 
@@ -18,7 +18,7 @@ Ports come from a hash of the checkout path, so two worktrees can run `pnpm dev`
 
 ## Mail
 
-Every mail the app sends locally, such as the account confirmation and the password reset, lands in Mailpit at the `mail` URL `pnpm dev` prints. Nothing leaves your machine (root ADR 0006).
+Every mail the app sends locally, which today is the Sign-in code, lands in Mailpit at the `mail` URL `pnpm dev` prints. Nothing leaves your machine (root ADR 0006).
 
 ## Environment
 
