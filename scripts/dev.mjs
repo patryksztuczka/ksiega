@@ -19,11 +19,12 @@ const READY_TIMEOUT_MS = 180_000;
 const STOP_GRACE_MS = 5_000;
 
 const USAGE =
-  "Usage: node scripts/dev.mjs [up|stop|status|ports|db:up|db:migrate|db:down]\n" +
+  "Usage: node scripts/dev.mjs [up|stop|status|ports|code <email>|db:up|db:migrate|db:down]\n" +
   "  up          Postgres, migrations, the api and the web app (default)\n" +
   "  stop        stops a pnpm dev started from this worktree\n" +
   "  status      prints .dev/state.json when pnpm dev is running\n" +
   "  ports       prints the ports and URLs this worktree uses, without starting anything\n" +
+  "  code        prints the newest sign-in code this worktree's Mailpit holds for <email>\n" +
   "  db:up       starts this worktree's Postgres container\n" +
   "  db:migrate  applies packages/database/migrations to it\n" +
   "  db:down     stops the container and keeps its volume\n";
@@ -354,6 +355,48 @@ function database(root, task) {
   return status;
 }
 
+const SIGN_IN_CODE_SUBJECT = /^(\d{6}) to Twój kod logowania/u;
+
+export async function newestSignInCode(mailpit, email) {
+  const search = `${mailpit}/api/v1/search?query=${encodeURIComponent(`to:${email}`)}`;
+  const response = await fetch(search, { signal: AbortSignal.timeout(10_000) });
+
+  if (!response.ok) throw new Error(`GET ${search} answered ${String(response.status)}`);
+
+  const { messages = [] } = await response.json();
+
+  for (const message of messages) {
+    const code = SIGN_IN_CODE_SUBJECT.exec(message.Subject)?.[1];
+
+    if (code !== undefined) return { code, messageId: message.ID };
+  }
+
+  return undefined;
+}
+
+async function signInCode(root, email) {
+  if (email === undefined) {
+    process.stderr.write(USAGE);
+
+    return 1;
+  }
+
+  const { urls } = devEnvironment(root, process.env);
+  const newest = await newestSignInCode(urls.mailpit, email);
+
+  if (newest === undefined) {
+    process.stderr.write(
+      `dev: ${urls.mailpit} holds no sign-in code for ${email}. Ask for one on ${urls.web}/sign-in first.\n`,
+    );
+
+    return 1;
+  }
+
+  process.stdout.write(`${newest.code}\n`);
+
+  return 0;
+}
+
 async function main(argv) {
   const root = repositoryRoot();
   const task = argv[0] ?? "up";
@@ -377,6 +420,8 @@ async function main(argv) {
 
     return 0;
   }
+
+  if (task === "code") return signInCode(root, argv[1]);
 
   if (task === "db:up" || task === "db:migrate" || task === "db:down") return database(root, task);
 

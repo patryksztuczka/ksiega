@@ -19,6 +19,7 @@
     "env:check": "varlock load",
     "db:down": "node scripts/dev.mjs db:down",
     "dev:doctor": "node scripts/dev-doctor.mjs",
+    "dev:code": "node scripts/dev.mjs code",
     "dev:stop": "node scripts/dev.mjs stop",
     "check:changed": "node scripts/check-changed.mjs",
     "check:doc-pins": "node scripts/check-doc-pins.mjs",
