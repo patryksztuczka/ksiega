@@ -1,11 +1,11 @@
 import { BetterAuth } from "@alchemy.run/better-auth";
 import { mcp } from "@better-auth/mcp";
-import { confirmEmail, Mailer, resetPassword } from "@ksiega/core/mail";
+import { confirmEmail, Mailer, resetPassword, signInCode } from "@ksiega/core/mail";
 import type { MailerApi } from "@ksiega/core/mail";
 import { User, UserId } from "@ksiega/domain/identity/user";
 import { RuntimeContext } from "alchemy";
 import { getDpopJktFromPayload, verifyJwsAccessToken } from "better-auth/oauth2";
-import { jwt } from "better-auth/plugins";
+import { emailOTP, jwt } from "better-auth/plugins";
 import { Config, Context, Effect, Layer, Option, Redacted, Schema } from "effect";
 import type { Headers } from "effect/http";
 
@@ -39,6 +39,8 @@ const providerOptions = (credentials: Option.Option<OAuthCredentials>) =>
 const VERIFICATION_LINK_SECONDS = 24 * 60 * 60;
 
 const RESET_LINK_SECONDS = 60 * 60;
+
+const SIGN_IN_CODE_MINUTES = 10;
 
 const trustedOriginsFrom = (value: string) =>
   value
@@ -103,6 +105,25 @@ const makeAuth = Effect.fnUntraced(function* () {
     return Effect.runPromiseWith(context)(sending);
   };
 
+  const sendSignInCode = (email: string, code: string) => {
+    const sending = mailer
+      .send({
+        to: { email, name: "" },
+        ...signInCode({ code, validMinutes: SIGN_IN_CODE_MINUTES }),
+      })
+      .pipe(Effect.tapError((error) => Effect.logError("account mail failed", error)));
+
+    // BRIDGE: better-auth runs the Promise from its mail callback as a background task of the request
+    return Effect.runPromiseWith(context)(sending);
+  };
+
+  const signInWithCode = emailOTP({
+    expiresIn: SIGN_IN_CODE_MINUTES * 60,
+    storeOTP: "hashed",
+    sendVerificationOTP: ({ email, otp, type }) =>
+      type === "sign-in" ? sendSignInCode(email, otp) : Promise.resolve(),
+  });
+
   const mcpResource = Option.map(baseURL, (origin) => new URL(MCP_PATH, origin).href);
 
   const betterAuth = yield* BetterAuth({
@@ -110,7 +131,10 @@ const makeAuth = Effect.fnUntraced(function* () {
     baseURL: Option.getOrUndefined(baseURL),
     trustedOrigins: trustedOriginsFrom(trustedOrigins),
     disabledPaths: ["/token"],
-    plugins: Option.match(mcpResource, { onNone: () => [], onSome: mcpPlugins }),
+    plugins: [
+      signInWithCode,
+      ...Option.match(mcpResource, { onNone: () => [], onSome: mcpPlugins }),
+    ],
     user: { modelName: "users" },
     session: { modelName: "sessions" },
     account: { modelName: "accounts" },
