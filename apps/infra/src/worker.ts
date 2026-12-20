@@ -61,6 +61,23 @@ const CustomDomain = Effect.gen(function* () {
   return Option.map(baseUrl, (url) => url.hostname);
 });
 
+const CodeMode = Config.Literals(["on", "off"], "MCP_CODE_MODE").pipe(Config.withDefault("on"));
+
+const CodeSandbox = Effect.gen(function* () {
+  if ((yield* CodeMode) === "off") return Option.none();
+
+  yield* Cloudflare.WorkerLoader(CODE_SANDBOX);
+
+  const environment = yield* Cloudflare.WorkerEnvironment;
+
+  // SAFETY: `Cloudflare.WorkerLoader(CODE_SANDBOX)` above declares this binding; Alchemy types the Worker environment as a dictionary it fills in at runtime.
+  const { [CODE_SANDBOX]: loader } = environment as Readonly<
+    Record<typeof CODE_SANDBOX, WorkerLoaderBinding>
+  >;
+
+  return Option.some(layerWorkerLoader(loader));
+});
+
 const ApiProps = Effect.gen(function* () {
   const port = yield* Config.Port("DEV_API_PORT").pipe(Config.withDefault(1337));
   const customDomain = yield* CustomDomain;
@@ -88,20 +105,11 @@ export default class Api extends Cloudflare.Worker<Api>()(
   ApiProps,
   Effect.gen(function* () {
     const hyperdrive = yield* Cloudflare.Hyperdrive.Connect(Database);
+    const sandbox = yield* CodeSandbox;
 
-    yield* Cloudflare.WorkerLoader(CODE_SANDBOX);
-
-    const environment = yield* Cloudflare.WorkerEnvironment;
-
-    // SAFETY: `Cloudflare.WorkerLoader(CODE_SANDBOX)` above declares this binding; Alchemy types the Worker environment as a dictionary it fills in at runtime.
-    const { [CODE_SANDBOX]: loader } = environment as Readonly<
-      Record<typeof CODE_SANDBOX, WorkerLoaderBinding>
-    >;
-
-    return yield* ApiHandler(
-      SQL.PostgresLayer({ url: hyperdrive.connectionString }),
-      Option.some(layerWorkerLoader(loader)),
-    ).pipe(Effect.provide(Http.Platform));
+    return yield* ApiHandler(SQL.PostgresLayer({ url: hyperdrive.connectionString }), sandbox).pipe(
+      Effect.provide(Http.Platform),
+    );
   }).pipe(
     Effect.provide(WorkerAuthLayer.pipe(Layer.provideMerge(Cloudflare.Hyperdrive.ConnectBinding))),
   ),
