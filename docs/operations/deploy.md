@@ -23,6 +23,7 @@ MAIL_TRANSPORT=cloudflare-email
 MAIL_FROM_EMAIL=noreply@taxos.lastlab.win
 MAIL_FROM_NAME=taxOS
 KSEF_ENCRYPTION_KEY=<output of: openssl rand -base64 32>
+MCP_CODE_MODE=off
 ```
 
 | Variable              | What the deploy does with it                                                                                                                                           |
@@ -33,6 +34,7 @@ KSEF_ENCRYPTION_KEY=<output of: openssl rand -base64 32>
 | `MAIL_FROM_EMAIL`     | The sender of account mail. The deploy onboards its domain for sending.                                                                                                |
 | `MAIL_FROM_NAME`      | The name shown next to the sender address. Defaults to `taxOS`.                                                                                                        |
 | `KSEF_ENCRYPTION_KEY` | Encrypts stored KSeF tokens. Without it KSeF operations fail and the other screens keep working (accounting ADR 0003). Changing it makes the stored tokens unreadable. |
+| `MCP_CODE_MODE`       | `off` removes the MCP tools `search` and `execute` and their Worker Loader binding, which Cloudflare refuses on Workers Free (root ADR 0015). Defaults to `on`.        |
 
 In CI, set the same names as secrets instead. `APP_ENV=production pnpm env:check` fails while `DATABASE_URL`, `AUTH_BASE_URL`, `MAIL_TRANSPORT` or `MAIL_FROM_EMAIL` is missing.
 
