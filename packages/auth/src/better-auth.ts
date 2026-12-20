@@ -87,6 +87,7 @@ export interface McpResourceServerApi {
 const makeAuth = Effect.fnUntraced(function* () {
   const baseURL = yield* Config.String("AUTH_BASE_URL").pipe(Config.option);
   const trustedOrigins = yield* Config.String("AUTH_TRUSTED_ORIGINS").pipe(Config.withDefault(""));
+  const environment = yield* Config.String("APP_ENV").pipe(Config.withDefault("development"));
   const social = yield* SocialSignIn;
   const mailer: MailerApi = yield* Mailer;
   const context = yield* Effect.context<never>();
@@ -136,6 +137,7 @@ const makeAuth = Effect.fnUntraced(function* () {
     trustedOrigins: trustedOriginsFrom(trustedOrigins),
     disabledPaths: ["/token", ...PASSWORD_PATHS],
     advanced: { ipAddress: { ipAddressHeaders: CLIENT_ADDRESS_HEADERS } },
+    rateLimit: { enabled: environment === "production" },
     hooks: { after: refuseUndeliveredCode },
     plugins: [
       signInWithCode,
