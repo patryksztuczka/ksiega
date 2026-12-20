@@ -1,35 +1,26 @@
 import { assert, describe, layer } from "@effect/vitest";
-import { confirmEmail, Mailer } from "@ksiega/core/mail";
+import { Mailer, signInCode } from "@ksiega/core/mail";
 import { Effect } from "effect";
 
 import { MailpitInbox, MailpitTestLayer } from "./testing/mailpit-test.ts";
 
-const link =
-  "https://app.example.com/api/auth/verify-email?token=abc&callbackURL=%2Femail-verified";
-
 describe("Mailer on Mailpit", () => {
   layer(MailpitTestLayer)((it) => {
-    it.effect("delivers the confirmation mail with its link in both parts", () =>
+    it.effect("delivers the sign-in code mail with the code in the subject and both parts", () =>
       Effect.gen(function* () {
         const mailer = yield* Mailer;
         const inbox = yield* MailpitInbox;
+        const mail = signInCode({ code: "048213", validMinutes: 10 });
 
-        const mail = confirmEmail({
-          name: "Ana",
-          email: "ana@example.com",
-          url: link,
-          appUrl: "https://app.example.com",
-        });
-
-        yield* mailer.send({ to: { email: "ana@example.com", name: "Ana" }, ...mail });
+        yield* mailer.send({ to: { email: "ana@example.com", name: "" }, ...mail });
 
         const delivered = yield* inbox.latestTo("ana@example.com");
 
-        assert.strictEqual(delivered.Subject, "Confirm your email");
-        assert.deepStrictEqual(delivered.To, [{ Name: "Ana", Address: "ana@example.com" }]);
+        assert.strictEqual(delivered.Subject, "048213 to Twój kod logowania do taxOS");
+        assert.deepStrictEqual(delivered.To, [{ Name: "", Address: "ana@example.com" }]);
         assert.strictEqual(delivered.From.Address, "noreply@ksiega.test");
-        assert.include(delivered.Text, link);
-        assert.include(delivered.HTML, link.replaceAll("&", "&amp;"));
+        assert.include(delivered.Text, "Twój kod logowania do taxOS: 048213");
+        assert.include(delivered.HTML, ">048213</td>");
       }),
     );
 
