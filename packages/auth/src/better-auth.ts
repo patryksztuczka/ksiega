@@ -31,6 +31,8 @@ const providerOptions = (credentials: Option.Option<OAuthCredentials>) =>
 
 const SIGN_IN_CODE_MINUTES = 10;
 
+const CLIENT_ADDRESS_HEADERS = ["cf-connecting-ip", "x-forwarded-for"];
+
 const PASSWORD_PATHS = [
   "/change-password",
   "/request-password-reset",
@@ -113,6 +115,7 @@ const makeAuth = Effect.fnUntraced(function* () {
     baseURL: Option.getOrUndefined(baseURL),
     trustedOrigins: trustedOriginsFrom(trustedOrigins),
     disabledPaths: ["/token", ...PASSWORD_PATHS],
+    advanced: { ipAddress: { ipAddressHeaders: CLIENT_ADDRESS_HEADERS } },
     plugins: [
       signInWithCode,
       ...Option.match(mcpResource, { onNone: () => [], onSome: mcpPlugins }),
