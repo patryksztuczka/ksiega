@@ -98,9 +98,10 @@ export default class Api extends Cloudflare.Worker<Api>()(
       Record<typeof CODE_SANDBOX, WorkerLoaderBinding>
     >;
 
-    return yield* ApiHandler(SQL.PostgresLayer({ url: hyperdrive.connectionString })).pipe(
-      Effect.provide(Layer.mergeAll(layerWorkerLoader(loader), Http.Platform)),
-    );
+    return yield* ApiHandler(
+      SQL.PostgresLayer({ url: hyperdrive.connectionString }),
+      Option.some(layerWorkerLoader(loader)),
+    ).pipe(Effect.provide(Http.Platform));
   }).pipe(
     Effect.provide(WorkerAuthLayer.pipe(Layer.provideMerge(Cloudflare.Hyperdrive.ConnectBinding))),
   ),

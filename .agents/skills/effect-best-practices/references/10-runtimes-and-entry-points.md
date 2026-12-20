@@ -19,7 +19,7 @@ Route and handler modules never run effects. They export layers, and the entry p
 
 ### runtime.api: one program, composed by the Worker
 
-`apps/api/src/app.layer.ts` knows no host. It exports `AppLayer` (routes and modules), `ApiHandler(sql)`, which turns `AppLayer` and better-auth into one fetch handler over the SQL client layer it is given, and `AuthLayer(auth, database, emailBinding)`.
+`apps/api/src/app.layer.ts` knows no host. It exports `AppLayer(sandbox)` (routes and modules), `ApiHandler(sql, sandbox)`, which turns `AppLayer` and better-auth into one fetch handler over the SQL client layer it is given, and `AuthLayer(auth, database, emailBinding)`. `sandbox` is an `Option` of the layer that provides the code mode `Sandbox`, and with `Option.none()` the MCP server registers no code mode tools.
 
 `apps/infra/src/worker.ts` is the composition root on Cloudflare Workers (root ADR 0016). It declares the Worker with Alchemy's `Cloudflare.Worker`, reaches Postgres through Hyperdrive, uses `Auth.layer` with a secret Alchemy generates, and serves `apps/web/dist` as static assets; requests to `/api/*` and `/.well-known/*` reach the Worker first. Browser and api share one origin, so there is no CORS setup. A Worker has no long-lived process: no `Layer.launch`, no background loop, and per-request resources are released when the request's scope closes.
 

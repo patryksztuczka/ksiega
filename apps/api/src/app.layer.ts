@@ -1,5 +1,6 @@
 import type { Database as AuthDatabase } from "@alchemy.run/better-auth/Database";
 import { Auth, SocialSignIn } from "@ksiega/auth";
+import type { Sandbox } from "@ksiega/capability/code-mode";
 import {
   BuyerService,
   InvoiceService,
@@ -35,9 +36,8 @@ const AccountingServicesLayer = Layer.mergeAll(
   Layer.provide(FetchHttpClient.layer),
 );
 
-export const AppLayer = Layer.mergeAll(RpcLayer, McpLayer).pipe(
-  Layer.provide(AccountingServicesLayer),
-);
+export const AppLayer = (sandbox: Option.Option<Layer.Layer<Sandbox>>) =>
+  Layer.mergeAll(RpcLayer, McpLayer(sandbox)).pipe(Layer.provide(AccountingServicesLayer));
 
 const isAuthPath = (pathname: string) =>
   pathname === "/api/auth" ||
@@ -77,12 +77,15 @@ export const AuthLayer = <E, R, DE, DR, BE, BR>(
     Layer.provide(SocialSignIn.layerConfig),
   );
 
-export const ApiHandler = <E, R>(sql: Layer.Layer<SqlClient.SqlClient, E, R>) =>
+export const ApiHandler = <E, R>(
+  sql: Layer.Layer<SqlClient.SqlClient, E, R>,
+  sandbox: Option.Option<Layer.Layer<Sandbox>>,
+) =>
   Effect.gen(function* () {
     const auth = yield* Auth;
 
     const app = yield* HttpRouter.toHttpEffect(
-      AppLayer.pipe(Layer.provide(sql), Layer.provide(SocialSignIn.layerConfig)),
+      AppLayer(sandbox).pipe(Layer.provide(sql), Layer.provide(SocialSignIn.layerConfig)),
     );
 
     return {

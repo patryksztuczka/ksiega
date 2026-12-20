@@ -2,6 +2,7 @@ import { NodeServices } from "@effect/platform-node";
 import { assert, describe, it } from "@effect/vitest";
 import { AccessTokenUserNotFoundError, Auth } from "@ksiega/auth";
 import { layerSubprocess } from "@ksiega/capability/code-mode";
+import type { Sandbox } from "@ksiega/capability/code-mode";
 import {
   BuyerService,
   InvoiceService,
@@ -10,6 +11,7 @@ import {
   TaxpayerProfileService,
   TaxSummaryService,
 } from "@ksiega/core/accounting";
+import { AccountingToolkit } from "@ksiega/domain/accounting/accounting.contracts";
 import {
   InvoiceNotFoundError,
   KsefNotConfiguredError,
@@ -138,14 +140,14 @@ const AuthWithAccessTokens = Layer.mock(Auth)({
 
 const AuthWithoutBaseUrl = Layer.mock(Auth)({ mcpResourceServer: Option.none() });
 
-const serve = (auth: Layer.Layer<Auth>) =>
+const SubprocessSandbox = Option.some(layerSubprocess().pipe(Layer.provide(NodeServices.layer)));
+
+const NoSandbox = Option.none();
+
+const serve = (auth: Layer.Layer<Auth>, sandbox: Option.Option<Layer.Layer<Sandbox>>) =>
   Effect.gen(function* () {
     const { handler, dispose } = HttpRouter.toWebHandler(
-      McpLayer.pipe(
-        Layer.provide(AccountingServicesFake),
-        Layer.provide(auth),
-        Layer.provide(layerSubprocess().pipe(Layer.provide(NodeServices.layer))),
-      ),
+      McpLayer(sandbox).pipe(Layer.provide(AccountingServicesFake), Layer.provide(auth)),
       { disableLogger: true },
     );
 
@@ -251,10 +253,19 @@ const read = <S extends Schema.Top>(schema: S, response: Response) =>
 const send = (handler: (request: Request) => Promise<Response>, request: Request) =>
   Effect.promise(() => handler(request));
 
+const accountingToolNames = Object.keys(AccountingToolkit.tools).toSorted();
+
+const toolNames = (handler: (request: Request) => Promise<Response>) =>
+  Effect.gen(function* () {
+    const { result } = yield* read(ToolList, yield* send(handler, listTools("Bearer alice-token")));
+
+    return result.tools.map((tool) => tool.name).toSorted();
+  });
+
 describe("McpLayer with access tokens", () => {
   it.effect("refuses a request without an access token with an RFC 9728 challenge", () =>
     Effect.gen(function* () {
-      const handler = yield* serve(AuthWithAccessTokens);
+      const handler = yield* serve(AuthWithAccessTokens, SubprocessSandbox);
 
       const response = yield* send(handler, listTools());
       const body = yield* read(JsonRpcError, response);
@@ -270,7 +281,7 @@ describe("McpLayer with access tokens", () => {
 
   it.effect("refuses an access token whose User is unknown", () =>
     Effect.gen(function* () {
-      const handler = yield* serve(AuthWithAccessTokens);
+      const handler = yield* serve(AuthWithAccessTokens, SubprocessSandbox);
 
       const response = yield* send(handler, listTools("Bearer stolen-token"));
 
@@ -281,7 +292,7 @@ describe("McpLayer with access tokens", () => {
 
   it.effect("refuses a scheme other than Bearer", () =>
     Effect.gen(function* () {
-      const handler = yield* serve(AuthWithAccessTokens);
+      const handler = yield* serve(AuthWithAccessTokens, SubprocessSandbox);
 
       const response = yield* send(handler, listTools("DPoP alice-token"));
 
@@ -289,35 +300,20 @@ describe("McpLayer with access tokens", () => {
     }),
   );
 
-  it.effect("lists the Accounting tools and code mode tools", () =>
+  it.effect("lists every Accounting tool and the code mode tools", () =>
     Effect.gen(function* () {
-      const handler = yield* serve(AuthWithAccessTokens);
+      const handler = yield* serve(AuthWithAccessTokens, SubprocessSandbox);
 
-      const { result } = yield* read(
-        ToolList,
-        yield* send(handler, listTools("Bearer alice-token")),
+      assert.deepStrictEqual(
+        yield* toolNames(handler),
+        [...accountingToolNames, "search", "execute"].toSorted(),
       );
-
-      const names = result.tools.map((tool) => tool.name);
-
-      assert.include(names, "listRevenueEntries");
-      assert.include(names, "getTaxYearSummary");
-      assert.include(names, "exportJpkEwp");
-      assert.include(names, "fetchKsefInvoices");
-      assert.include(names, "saveBuyer");
-      assert.include(names, "saveInvoiceDraft");
-      assert.include(names, "reviewInvoice");
-      assert.include(names, "sendInvoice");
-      assert.include(names, "checkInvoice");
-      assert.include(names, "getInvoiceXml");
-      assert.include(names, "search");
-      assert.include(names, "execute");
     }),
   );
 
   it.effect("runs a tool for the Current User the access token names", () =>
     Effect.gen(function* () {
-      const handler = yield* serve(AuthWithAccessTokens);
+      const handler = yield* serve(AuthWithAccessTokens, SubprocessSandbox);
 
       const { result } = yield* read(
         ToolResult(EntryList),
@@ -334,7 +330,7 @@ describe("McpLayer with access tokens", () => {
 
   it.effect("saves an Invoice Draft that is mostly blank", () =>
     Effect.gen(function* () {
-      const handler = yield* serve(AuthWithAccessTokens);
+      const handler = yield* serve(AuthWithAccessTokens, SubprocessSandbox);
 
       const { result } = yield* read(
         ToolResult(SavedDraft),
@@ -352,7 +348,7 @@ describe("McpLayer with access tokens", () => {
 
   it.effect("returns InvoiceNotFoundError from a review as a tool error result", () =>
     Effect.gen(function* () {
-      const handler = yield* serve(AuthWithAccessTokens);
+      const handler = yield* serve(AuthWithAccessTokens, SubprocessSandbox);
 
       const { result } = yield* read(
         ToolError,
@@ -369,7 +365,7 @@ describe("McpLayer with access tokens", () => {
 
   it.effect("returns KsefNotConfiguredError from a send as a tool error result", () =>
     Effect.gen(function* () {
-      const handler = yield* serve(AuthWithAccessTokens);
+      const handler = yield* serve(AuthWithAccessTokens, SubprocessSandbox);
 
       const { result } = yield* read(
         ToolError,
@@ -386,7 +382,7 @@ describe("McpLayer with access tokens", () => {
 
   it.effect("checks an Invoice and returns its FA(3) XML for the Current User", () =>
     Effect.gen(function* () {
-      const handler = yield* serve(AuthWithAccessTokens);
+      const handler = yield* serve(AuthWithAccessTokens, SubprocessSandbox);
 
       const checked = yield* read(
         ToolResult(SavedDraft),
@@ -409,7 +405,7 @@ describe("McpLayer with access tokens", () => {
 
   it.effect("runs a code-mode program over accounting tools as the Current User", () =>
     Effect.gen(function* () {
-      const handler = yield* serve(AuthWithAccessTokens);
+      const handler = yield* serve(AuthWithAccessTokens, SubprocessSandbox);
 
       const { result } = yield* read(
         ToolResult(ProgramResult),
@@ -429,7 +425,7 @@ describe("McpLayer with access tokens", () => {
 
   it.effect("returns RevenueEntryNotFoundError as a tool error result", () =>
     Effect.gen(function* () {
-      const handler = yield* serve(AuthWithAccessTokens);
+      const handler = yield* serve(AuthWithAccessTokens, SubprocessSandbox);
 
       const { result } = yield* read(
         ToolError,
@@ -445,10 +441,37 @@ describe("McpLayer with access tokens", () => {
   );
 });
 
+describe("McpLayer without a code mode sandbox", () => {
+  it.effect("lists every Accounting tool and no code mode tool", () =>
+    Effect.gen(function* () {
+      const handler = yield* serve(AuthWithAccessTokens, NoSandbox);
+
+      assert.deepStrictEqual(yield* toolNames(handler), accountingToolNames);
+    }),
+  );
+
+  it.effect("runs an Accounting tool for the Current User", () =>
+    Effect.gen(function* () {
+      const handler = yield* serve(AuthWithAccessTokens, NoSandbox);
+
+      const { result } = yield* read(
+        ToolResult(EntryList),
+        yield* send(handler, callTool("listRevenueEntries", { year: 2026 })),
+      );
+
+      assert.isFalse(result.isError ?? false);
+      assert.deepStrictEqual(
+        result.structuredContent.entries.map((entry) => entry.documentNumber),
+        ["FV/user-alice"],
+      );
+    }),
+  );
+});
+
 describe("McpLayer without AUTH_BASE_URL", () => {
   it.effect("answers 503", () =>
     Effect.gen(function* () {
-      const handler = yield* serve(AuthWithoutBaseUrl);
+      const handler = yield* serve(AuthWithoutBaseUrl, SubprocessSandbox);
 
       const response = yield* send(handler, listTools("Bearer alice-token"));
 
