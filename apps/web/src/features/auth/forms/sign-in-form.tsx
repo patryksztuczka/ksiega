@@ -1,58 +1,111 @@
+import { useAtomMount, useAtomSet } from "@effect/atom-react";
 import { effectTsResolver } from "@hookform/resolvers/effect-ts";
+import { signInCodeResendWait } from "@ksiega/client-runtime/identity";
 import { Button } from "@ksiega/ui/components/button";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useForm, useFormState } from "react-hook-form";
-import { Link, useNavigate, useSearchParams } from "react-router";
+import { useSearchParams } from "react-router";
 
 import { m } from "../../../paraglide/messages.js";
 import { Notice } from "../../../shared/feedback/notice.tsx";
 import { useAuthGateway } from "../api/auth-gateway-context.tsx";
 import { AuthPage, PRIMARY_ACTION } from "../components/auth-page.tsx";
 import { SocialButtons } from "../components/social-buttons.tsx";
-import { isMcpRequestExpired, mcpClientRequest } from "../mcp-client-request.ts";
-import { absoluteUrl, safeRedirectTo } from "../redirect-to.ts";
-import { SignInForm } from "./auth-form.schema.ts";
-import type { SignInFormValues, SignInInput } from "./auth-form.schema.ts";
+import { mcpClientRequest } from "../mcp-client-request.ts";
+import { safeRedirectTo } from "../redirect-to.ts";
+import { EmailForm } from "./auth-form.schema.ts";
+import type { EmailFormValues, EmailInput } from "./auth-form.schema.ts";
 import { FormField } from "./form-field.tsx";
-import { ResendVerification } from "./resend-verification.tsx";
+import { RESEND_WAIT_SECONDS } from "./resend-wait.ts";
+import { SignInCodeForm } from "./sign-in-code-form.tsx";
+import { signInFailure } from "./sign-in-failure.ts";
+import type { SignInFailure } from "./sign-in-failure.ts";
 
-const EMAIL_NOT_VERIFIED = "EMAIL_NOT_VERIFIED";
+type Step =
+  | { readonly kind: "email"; readonly email: string }
+  | { readonly kind: "code"; readonly email: string };
 
-type Failure =
-  | { readonly kind: "unverified"; readonly email: string }
-  | { readonly kind: "mcpRequestExpired" }
-  | { readonly kind: "other"; readonly reason: string };
-
-export const SignInPage = () => {
-  const navigate = useNavigate();
+const SignInEmailForm = ({
+  email,
+  forMcpClient,
+  onCodeSent,
+}: {
+  readonly email: string;
+  readonly forMcpClient: boolean;
+  readonly onCodeSent: (email: string) => void;
+}) => {
   const gateway = useAuthGateway();
-  const [searchParams] = useSearchParams();
-  const redirectTo = safeRedirectTo(searchParams.get("redirectTo"));
-  const forMcpClient = mcpClientRequest(searchParams) !== undefined;
-  const [failure, setFailure] = useState<Failure | undefined>(undefined);
+  const waitToResend = useAtomSet(signInCodeResendWait);
+  const [failure, setFailure] = useState<SignInFailure | undefined>(undefined);
 
-  const form = useForm<SignInFormValues, unknown, SignInInput>({
-    resolver: effectTsResolver(SignInForm),
-    defaultValues: { email: "", password: "" },
+  const form = useForm<EmailFormValues, unknown, EmailInput>({
+    resolver: effectTsResolver(EmailForm),
+    defaultValues: { email },
   });
 
   const { errors, isSubmitting } = useFormState({ control: form.control });
 
-  const onSubmit = form.handleSubmit(async (input) => {
-    const result = await gateway.signInEmail(input.email, input.password, absoluteUrl(redirectTo));
+  useEffect(() => {
+    form.setFocus("email");
+  }, [form]);
 
-    if (result.ok && forMcpClient && result.url !== undefined) {
-      gateway.followRedirect(result.url);
-    } else if (result.ok) {
-      await navigate(redirectTo);
-    } else if (result.code === EMAIL_NOT_VERIFIED) {
-      setFailure({ kind: "unverified", email: input.email });
-    } else if (forMcpClient && isMcpRequestExpired(result.code)) {
-      setFailure({ kind: "mcpRequestExpired" });
+  const onSubmit = form.handleSubmit(async (input) => {
+    const result = await gateway.sendSignInCode(input.email);
+
+    if (result.ok) {
+      waitToResend(RESEND_WAIT_SECONDS);
+      onCodeSent(input.email);
     } else {
-      setFailure({ kind: "other", reason: result.message });
+      setFailure(signInFailure(result, forMcpClient));
     }
   });
+
+  const fieldFailure = failure?.nextToField === true ? failure.message : undefined;
+
+  return (
+    <form noValidate className="flex flex-col gap-5" onSubmit={onSubmit}>
+      <FormField
+        id="email"
+        type="email"
+        inputMode="email"
+        autoComplete="email"
+        autoCapitalize="none"
+        spellCheck={false}
+        label={m.auth_email()}
+        error={errors.email === undefined ? fieldFailure : m.auth_email_invalid()}
+        {...form.register("email")}
+      />
+      {failure?.nextToField === false ? <Notice tone="error">{failure.message}</Notice> : undefined}
+      <Button type="submit" className={PRIMARY_ACTION} disabled={isSubmitting}>
+        {m.auth_send_code()}
+      </Button>
+      <p className="text-center text-sm text-pretty text-muted-foreground">
+        {m.auth_sign_in_first_time()}
+      </p>
+    </form>
+  );
+};
+
+export const SignInPage = () => {
+  const [searchParams] = useSearchParams();
+  const redirectTo = safeRedirectTo(searchParams.get("redirectTo"));
+  const forMcpClient = mcpClientRequest(searchParams) !== undefined;
+  const [step, setStep] = useState<Step>({ kind: "email", email: "" });
+
+  useAtomMount(signInCodeResendWait);
+
+  if (step.kind === "code") {
+    return (
+      <SignInCodeForm
+        email={step.email}
+        redirectTo={redirectTo}
+        forMcpClient={forMcpClient}
+        onChangeEmail={() => {
+          setStep({ kind: "email", email: step.email });
+        }}
+      />
+    );
+  }
 
   return (
     <AuthPage title={m.auth_sign_in_title()} description={m.auth_sign_in_description()}>
@@ -60,53 +113,13 @@ export const SignInPage = () => {
         <Notice>{m.auth_session_expired()}</Notice>
       ) : undefined}
       <SocialButtons redirectTo={redirectTo} />
-      <form noValidate className="flex flex-col gap-5" onSubmit={onSubmit}>
-        <FormField
-          id="email"
-          type="email"
-          autoComplete="email"
-          label={m.auth_email()}
-          error={errors.email === undefined ? undefined : m.auth_email_invalid()}
-          {...form.register("email")}
-        />
-        <div className="flex flex-col gap-2">
-          <FormField
-            id="password"
-            type="password"
-            autoComplete="current-password"
-            label={m.auth_password()}
-            error={errors.password === undefined ? undefined : m.auth_password_invalid()}
-            {...form.register("password")}
-          />
-          <Link
-            to="/forgot-password"
-            className="self-end text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
-          >
-            {m.auth_forgot_password_link()}
-          </Link>
-        </div>
-        {failure?.kind === "unverified" ? (
-          <div className="flex flex-col gap-2">
-            <Notice>{m.auth_unverified({ email: failure.email })}</Notice>
-            <ResendVerification email={failure.email} />
-          </div>
-        ) : undefined}
-        {failure?.kind === "mcpRequestExpired" ? (
-          <Notice tone="error">{m.auth_mcp_request_expired()}</Notice>
-        ) : undefined}
-        {failure?.kind === "other" ? (
-          <Notice tone="error">{m.auth_failed({ reason: failure.reason })}</Notice>
-        ) : undefined}
-        <Button type="submit" className={PRIMARY_ACTION} disabled={isSubmitting}>
-          {m.auth_sign_in_submit()}
-        </Button>
-      </form>
-      <Link
-        to={`/sign-up?redirectTo=${encodeURIComponent(redirectTo)}`}
-        className="text-center text-sm underline underline-offset-4"
-      >
-        {m.auth_to_sign_up()}
-      </Link>
+      <SignInEmailForm
+        email={step.email}
+        forMcpClient={forMcpClient}
+        onCodeSent={(email) => {
+          setStep({ kind: "code", email });
+        }}
+      />
     </AuthPage>
   );
 };

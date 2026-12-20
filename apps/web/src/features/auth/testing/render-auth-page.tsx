@@ -24,12 +24,9 @@ const stay = (): Promise<RedirectOutcome> => Promise.resolve({ ok: true, url: un
 
 export const fakeAuthGateway = (overrides: Partial<AuthGateway> = {}): AuthGateway => ({
   isSignedIn: () => Promise.resolve(false),
-  signInEmail: stay,
-  signUpEmail: ok,
+  sendSignInCode: ok,
+  signInWithCode: stay,
   signInSocial: stay,
-  sendVerificationEmail: ok,
-  requestPasswordReset: ok,
-  resetPassword: ok,
   answerConsent: stay,
   followRedirect: () => undefined,
   ...overrides,
