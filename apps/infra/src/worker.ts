@@ -7,7 +7,7 @@ import { layerWorkerLoader } from "@ksiega/capability/code-mode";
 import type { WorkerLoaderBinding } from "@ksiega/capability/code-mode";
 import * as Alchemy from "alchemy";
 import * as Http from "alchemy/Http";
-import { Config, Effect, Layer, Redacted } from "effect";
+import { Config, Effect, Layer, Option, Redacted } from "effect";
 
 const CODE_SANDBOX = "CODE_SANDBOX";
 
@@ -48,13 +48,42 @@ const Database = Effect.gen(function* () {
 });
 
 const WorkerAuthLayer = Layer.unwrap(
-  Effect.map(Database, (connection) => AuthLayer(Auth.layer, CloudflareHyperdrive(connection))),
+  Effect.map(Database, (connection) =>
+    AuthLayer(Auth.layer, CloudflareHyperdrive(connection), Cloudflare.Email.SendBinding),
+  ),
 );
 
-export default class Api extends Cloudflare.Worker<Api>()(
-  "Api",
-  Effect.map(Config.Port("DEV_API_PORT").pipe(Config.withDefault(1337)), (port) => ({
-    name: "ksiega",
+const CustomDomain = Effect.gen(function* () {
+  if (yield* Alchemy.ALCHEMY_DEV) return Option.none();
+
+  const baseUrl = yield* Config.URL("AUTH_BASE_URL").pipe(Config.option);
+
+  return Option.map(baseUrl, (url) => url.hostname);
+});
+
+const CodeMode = Config.Literals(["on", "off"], "MCP_CODE_MODE").pipe(Config.withDefault("on"));
+
+const CodeSandbox = Effect.gen(function* () {
+  if ((yield* CodeMode) === "off") return Option.none();
+
+  yield* Cloudflare.WorkerLoader(CODE_SANDBOX);
+
+  const environment = yield* Cloudflare.WorkerEnvironment;
+
+  // SAFETY: `Cloudflare.WorkerLoader(CODE_SANDBOX)` above declares this binding; Alchemy types the Worker environment as a dictionary it fills in at runtime.
+  const { [CODE_SANDBOX]: loader } = environment as Readonly<
+    Record<typeof CODE_SANDBOX, WorkerLoaderBinding>
+  >;
+
+  return Option.some(layerWorkerLoader(loader));
+});
+
+const ApiProps = Effect.gen(function* () {
+  const port = yield* Config.Port("DEV_API_PORT").pipe(Config.withDefault(1337));
+  const customDomain = yield* CustomDomain;
+
+  const props = {
+    name: "taxos",
     main: import.meta.url,
     compatibility: { flags: ["nodejs_compat"] },
     assets: {
@@ -63,21 +92,23 @@ export default class Api extends Cloudflare.Worker<Api>()(
       runWorkerFirst: ["/api/*", "/.well-known/*"],
     },
     dev: { port, strictPort: true },
-  })),
+  } satisfies Cloudflare.WorkerProps;
+
+  return Option.match(customDomain, {
+    onNone: () => props,
+    onSome: (domain) => ({ ...props, domain, workersDev: false }) satisfies Cloudflare.WorkerProps,
+  });
+});
+
+export default class Api extends Cloudflare.Worker<Api>()(
+  "Api",
+  ApiProps,
   Effect.gen(function* () {
     const hyperdrive = yield* Cloudflare.Hyperdrive.Connect(Database);
+    const sandbox = yield* CodeSandbox;
 
-    yield* Cloudflare.WorkerLoader(CODE_SANDBOX);
-
-    const environment = yield* Cloudflare.WorkerEnvironment;
-
-    // SAFETY: `Cloudflare.WorkerLoader(CODE_SANDBOX)` above declares this binding; Alchemy types the Worker environment as a dictionary it fills in at runtime.
-    const { [CODE_SANDBOX]: loader } = environment as Readonly<
-      Record<typeof CODE_SANDBOX, WorkerLoaderBinding>
-    >;
-
-    return yield* ApiHandler(SQL.PostgresLayer({ url: hyperdrive.connectionString })).pipe(
-      Effect.provide(Layer.mergeAll(layerWorkerLoader(loader), Http.Platform)),
+    return yield* ApiHandler(SQL.PostgresLayer({ url: hyperdrive.connectionString }), sandbox).pipe(
+      Effect.provide(Http.Platform),
     );
   }).pipe(
     Effect.provide(WorkerAuthLayer.pipe(Layer.provideMerge(Cloudflare.Hyperdrive.ConnectBinding))),

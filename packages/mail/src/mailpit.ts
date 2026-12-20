@@ -3,10 +3,11 @@ import type { MailMessage } from "@ksiega/core/mail";
 import { Config, Effect, Layer } from "effect";
 import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http";
 
-export interface MailpitOptions {
+import { SenderAddressConfig } from "./sender-address.ts";
+import type { SenderAddress } from "./sender-address.ts";
+
+export interface MailpitOptions extends SenderAddress {
   readonly url: URL;
-  readonly fromEmail: string;
-  readonly fromName: string;
 }
 
 const payload = (options: MailpitOptions, message: MailMessage) => ({
@@ -48,14 +49,9 @@ const layer = (options: MailpitOptions) =>
 const layerConfig = Layer.unwrap(
   Effect.gen(function* () {
     const url = yield* Config.URL("MAILPIT_URL");
+    const sender = yield* SenderAddressConfig;
 
-    const fromEmail = yield* Config.String("MAIL_FROM_EMAIL").pipe(
-      Config.withDefault("noreply@ksiega.dev"),
-    );
-
-    const fromName = yield* Config.String("MAIL_FROM_NAME").pipe(Config.withDefault("ksiega"));
-
-    return layer({ url, fromEmail, fromName });
+    return layer({ url, ...sender });
   }),
 );
 

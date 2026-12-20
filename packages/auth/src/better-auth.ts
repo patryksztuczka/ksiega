@@ -93,7 +93,11 @@ const makeAuth = Effect.fnUntraced(function* () {
 
     const sending = mailer
       .send({ to: { email: user.email, name: user.name }, ...mail })
-      .pipe(Effect.tapError((error) => Effect.logError("account mail failed", error)));
+      .pipe(
+        Effect.tapError((error) =>
+          Effect.logError("account mail failed").pipe(Effect.annotateLogs("reason", error.reason)),
+        ),
+      );
 
     // BRIDGE: better-auth awaits a Promise from its mail callbacks before it answers the request
     return Effect.runPromiseWith(context)(sending);

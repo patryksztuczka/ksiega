@@ -35,7 +35,7 @@ pnpm dev
 pnpm run deploy      # plain `pnpm deploy` is a pnpm built-in
 ```
 
-This builds every package, applies `packages/database/migrations/` against `DATABASE_URL`, and deploys the Cloudflare Worker stack (`apps/infra/alchemy.run.ts`). A production mail transport (**Cloudflare Email Service**, root ADR 0006) is required before the first deploy; only local Mailpit is wired so far. See [Deploy](docs/operations/deploy.md).
+This builds every package, applies `packages/database/migrations/` against `DATABASE_URL`, and deploys the Cloudflare Worker stack (`apps/infra/alchemy.run.ts`). Production serves the app at `https://taxos.lastlab.win` and sends account mail through Cloudflare Email Service (root ADR 0006). [Deploy](docs/operations/deploy.md) lists the values a deploy needs.
 
 ## Thanks
 
