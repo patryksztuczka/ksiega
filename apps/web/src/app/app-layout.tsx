@@ -25,6 +25,7 @@ import { authClient } from "../features/auth/index.ts";
 import { m } from "../paraglide/messages.js";
 import { REPOSITORY_URL } from "../shared/brand/links.ts";
 import { Logo } from "../shared/brand/logo.tsx";
+import { accountNameOf, initialsOf } from "./account-name.ts";
 
 const NAV_ITEMS: ReadonlyArray<{
   readonly to: string;
@@ -38,17 +39,6 @@ const NAV_ITEMS: ReadonlyArray<{
   { to: "/jpk", icon: FileCode2Icon, label: () => m.nav_jpk() },
   { to: "/profil", icon: UserRoundCogIcon, label: () => m.nav_profile() },
 ];
-
-const initialsOf = (name: string): string => {
-  const letters = name
-    .trim()
-    .split(/\s+/u)
-    .slice(0, 2)
-    .map((part) => part.charAt(0).toUpperCase())
-    .join("");
-
-  return letters === "" ? "?" : letters;
-};
 
 const SectionNav = () => {
   const [searchParams] = useSearchParams();
@@ -149,6 +139,7 @@ const SectionNav = () => {
 
 const UserMenu = ({ name, email }: { readonly name: string; readonly email: string }) => {
   const navigate = useNavigate();
+  const accountName = accountNameOf({ name, email });
 
   const signOut = async () => {
     await authClient.signOut();
@@ -161,12 +152,14 @@ const UserMenu = ({ name, email }: { readonly name: string; readonly email: stri
         aria-label={m.nav_account()}
         className="inline-flex size-11 cursor-pointer items-center justify-center rounded-full bg-brand text-sm font-semibold text-brand-foreground transition-shadow outline-none hover:ring-4 hover:ring-brand/20 focus-visible:ring-4 focus-visible:ring-ring/40"
       >
-        {initialsOf(name)}
+        {initialsOf(accountName)}
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         <DropdownMenuLabel>
-          <div className="truncate text-sm font-semibold">{name}</div>
-          <div className="truncate text-xs text-muted-foreground">{email}</div>
+          <div className="truncate text-sm font-semibold">{accountName}</div>
+          {accountName === email ? undefined : (
+            <div className="truncate text-xs text-muted-foreground">{email}</div>
+          )}
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
         <DropdownMenuItem asChild>
